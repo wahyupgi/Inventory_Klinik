@@ -685,6 +685,51 @@ export interface StockMovementSummary {
     net_change: number;
 }
 
+export interface StorageTableMetric {
+    key: string;
+    table: string;
+    label: string;
+    category: 'history' | 'system' | 'master';
+    row_count: number;
+    size_bytes: number | null;
+    cleanable: boolean;
+}
+
+export interface StorageOverview {
+    driver: string;
+    driver_label: string;
+    total_bytes: number;
+    quota_bytes: number;
+    usage_percent: number;
+    status: 'safe' | 'warning' | 'danger';
+    last_cleaned_at: string | null;
+    quick_clean: {
+        expired_sessions: number;
+        expired_cache: number;
+        old_export_jobs: number;
+        total: number;
+    };
+    tables: StorageTableMetric[];
+}
+
+export interface PurgePreviewResult {
+    cutoff_date: string;
+    include_transactions: boolean;
+    include_logs: boolean;
+    counts: {
+        patient_visits: number;
+        goods_receipts: number;
+        goods_issues: number;
+        first_aid_kit_inspections: number;
+        first_aid_kit_refills: number;
+        stock_movements: number;
+        depleted_batches: number;
+        audit_logs: number;
+        export_jobs: number;
+    };
+    total_rows: number;
+}
+
 export interface SharedPageProps {
     [key: string]: unknown;
     auth: {

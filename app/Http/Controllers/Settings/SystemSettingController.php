@@ -3,13 +3,17 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Settings\PurgeHistoryRequest;
 use App\Http\Requests\Settings\UpdateSystemSettingsRequest;
 use App\Models\ItemCategory;
 use App\Models\SystemSetting;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use App\Services\Maintenance\DatabaseMaintenanceService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -19,6 +23,7 @@ class SystemSettingController extends Controller
 {
     public function __construct(
         private readonly AuditLogger $auditLogger,
+        private readonly DatabaseMaintenanceService $maintenanceService,
     ) {}
 
     public function edit(): Response
@@ -84,6 +89,7 @@ class SystemSettingController extends Controller
             'timezones' => $timezones,
             'categories' => $categories,
             'units' => $units,
+            'storageOverview' => $this->maintenanceService->getStorageOverview(),
         ]);
     }
 
@@ -146,5 +152,61 @@ class SystemSettingController extends Controller
         });
 
         return back()->with('success', 'Pengaturan sistem berhasil disimpan.');
+    }
+
+    public function previewPurge(Request $request): JsonResponse
+    {
+        Gate::authorize('update', SystemSetting::class);
+
+        $validated = $request->validate([
+            'cutoff_date' => ['required', 'date', 'before_or_equal:today'],
+            'include_transactions' => ['nullable', 'boolean'],
+            'include_logs' => ['nullable', 'boolean'],
+        ]);
+
+        $preview = $this->maintenanceService->previewPurge(
+            cutoffDate: (string) $validated['cutoff_date'],
+            includeTransactions: $request->boolean('include_transactions'),
+            includeLogs: $request->boolean('include_logs'),
+        );
+
+        return response()->json($preview);
+    }
+
+    public function cleanupSystem(Request $request): RedirectResponse
+    {
+        Gate::authorize('update', SystemSetting::class);
+
+        /** @var User $actor */
+        $actor = $request->user();
+        $result = $this->maintenanceService->cleanupSystem($actor);
+
+        $total = $result['total_deleted'];
+        $msg = $total > 0
+            ? "Pembersihan selesai: {$total} data cache, sesi kadaluarsa, dan riwayat ekspor lama berhasil dihapus."
+            : 'Tidak ada cache atau sesi kadaluarsa yang perlu dibersihkan saat ini.';
+
+        return back()->with('success', $msg);
+    }
+
+    public function purgeHistory(PurgeHistoryRequest $request): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $validated = $request->validated();
+
+        $result = $this->maintenanceService->purgeHistory(
+            cutoffDate: (string) $validated['cutoff_date'],
+            includeTransactions: $request->boolean('include_transactions'),
+            includeLogs: $request->boolean('include_logs'),
+            actor: $actor,
+        );
+
+        $total = $result['total_deleted'];
+        $msg = $total > 0
+            ? "Berhasil membersihkan {$total} baris riwayat lama (s/d {$result['cutoff_date']}). Saldo stok aktif dan master data tetap aman."
+            : "Tidak ada riwayat lama hingga tanggal {$result['cutoff_date']} yang perlu dihapus. Saldo stok aktif tetap aman.";
+
+        return back()->with('success', $msg);
     }
 }
