@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import dayjs from 'dayjs';
 import type { TableProps } from 'ant-design-vue';
@@ -16,6 +16,7 @@ import {
 } from '@ant-design/icons-vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import StatCard from '@/Components/StatCard.vue';
+import { useBreakpoint } from '@/Composables/useBreakpoint';
 import { usePermissions } from '@/Composables/usePermissions';
 import type {
     BatchMonitoringSummary,
@@ -43,6 +44,7 @@ const props = defineProps<{
 }>();
 
 const { can } = usePermissions();
+const { isPhone, isMobile } = useBreakpoint();
 
 const filterState = reactive({
     search: props.filters.search || '',
@@ -66,15 +68,15 @@ const statusMeta: Record<string, { label: string; color: string }> = {
     depleted: { label: 'Habis', color: 'default' },
 };
 
-const columns = [
+const columns = computed(() => [
     { title: 'No. Batch / Tgl Terima', dataIndex: 'batch_number', key: 'batch_number', sorter: true, width: 175 },
     { title: 'Barang', key: 'item', width: 225 },
     { title: 'Lokasi & Supplier', key: 'location', width: 195 },
     { title: 'Kedaluwarsa', dataIndex: 'expiry_date', key: 'expiry_date', sorter: true, width: 165 },
     { title: 'Qty (Sisa / Terima)', dataIndex: 'qty_remaining', key: 'qty', sorter: true, width: 155 },
     { title: 'Status', key: 'status', width: 120 },
-    { title: 'Aksi', key: 'actions', width: 185, fixed: 'right' as const },
-];
+    { title: 'Aksi', key: 'actions', width: 185, fixed: isPhone.value ? undefined : ('right' as const) },
+]);
 
 watch(
     () => props.filters.search,
@@ -324,6 +326,7 @@ function expiryBadgeColor(days: number | null): string {
             :columns="columns"
             :data-source="props.batches.data"
             row-key="id"
+            :size="isMobile ? 'small' : 'middle'"
             :scroll="{ x: 1220 }"
             :pagination="{
                 current: props.batches.current_page,

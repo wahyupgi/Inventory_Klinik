@@ -14,6 +14,7 @@ html,
 body {
     margin: 0;
     padding: 0;
+    overflow-x: clip;
     font-family: var(--font-sans);
     background-color: #f4f6f8;
     color: #1f2937;
@@ -207,4 +208,129 @@ span.ant-tag.ant-tag-pink {
 .ant-table-wrapper .ant-table .ant-table-thead .ant-table-filter-trigger.active {
     color: #ffffff;
     background-color: rgba(255, 255, 255, 0.16);
+}
+
+/* Global responsive safety net */
+.ant-drawer-content-wrapper {
+    max-width: 100vw !important;
+}
+
+.ant-table-content {
+    -webkit-overflow-scrolling: touch;
+}
+
+/* Tablet & Mobile (<= 1023.98px) */
+@media (max-width: 1023.98px) {
+    .ant-card .ant-card-body {
+        padding: 18px;
+    }
+
+    .ant-table-wrapper .ant-table-cell {
+        padding: 10px 12px;
+    }
+
+    .ant-drawer-content-wrapper {
+        max-width: 92vw !important;
+    }
+}
+
+/* Phone (<= 639.98px) */
+@media (max-width: 639.98px) {
+    .ant-drawer-content-wrapper {
+        max-width: 100vw !important;
+    }
+
+    .ant-drawer .ant-drawer-header {
+        padding: 12px 16px;
+    }
+
+    .ant-drawer .ant-drawer-header-title {
+        min-width: 0;
+    }
+
+    .ant-drawer .ant-drawer-title {
+        font-size: 15px;
+        line-height: 1.35;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .ant-drawer .ant-drawer-body {
+        padding: 16px;
+    }
+
+    .ant-drawer .ant-drawer-footer {
+        padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    }
+
+    .ant-modal {
+        max-width: calc(100vw - 24px) !important;
+        margin: 12px auto !important;
+    }
+
+    .ant-modal .ant-modal-content {
+        padding: 16px;
+    }
+
+    .ant-card .ant-card-body {
+        padding: 14px;
+    }
+
+    .ant-card .ant-card-head {
+        padding: 0 14px;
+        min-height: 46px;
+    }
+
+    .ant-card .ant-card-head-wrapper {
+        gap: 8px;
+    }
+
+    .ant-card .ant-card-head-title {
+        font-size: 14px;
+        padding: 10px 0;
+    }
+
+    .ant-card .ant-card-extra {
+        padding: 10px 0;
+    }
+
+    .ant-table-wrapper .ant-table-cell {
+        padding: 8px 10px;
+        font-size: 13px;
+    }
+
+    .ant-table-wrapper .ant-table-pagination.ant-pagination {
+        flex-wrap: wrap;
+        justify-content: center;
+        row-gap: 8px;
+        margin: 12px 0 0;
+    }
+
+    .ant-tabs .ant-tabs-tab {
+        padding: 10px 0;
+        font-size: 13px;
+    }
+
+    .ant-tabs .ant-tabs-tab + .ant-tabs-tab {
+        margin-left: 16px;
+    }
+
+    .ant-statistic .ant-statistic-title {
+        font-size: 12px;
+        line-height: 1.35;
+        margin-bottom: 4px;
+    }
+
+    .ant-descriptions-bordered .ant-descriptions-item-label {
+        width: 38%;
+        max-width: 130px;
+        word-break: break-word;
+        padding: 8px 10px;
+    }
+
+    .ant-descriptions-bordered .ant-descriptions-item-content {
+        word-break: break-word;
+        padding: 8px 10px;
+    }
 }

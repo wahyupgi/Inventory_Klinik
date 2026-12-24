@@ -18,6 +18,7 @@ import PageHeader from '@/Components/PageHeader.vue';
 import StatCard from '@/Components/StatCard.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import ExportMenuButton from '@/Components/ExportMenuButton.vue';
+import { useBreakpoint } from '@/Composables/useBreakpoint';
 import { usePermissions } from '@/Composables/usePermissions';
 import type { FirstAidAvailableItem, FirstAidKitRecord } from '@/Types';
 
@@ -38,6 +39,7 @@ const props = defineProps<{
 }>();
 
 const { can } = usePermissions();
+const { isPhone, drawerWidth } = useBreakpoint();
 
 const filterState = reactive({
     search: props.filters.search || '',
@@ -424,8 +426,8 @@ function toggleStatusFromDetail(): void {
     </PageHeader>
 
     <!-- Summary Row -->
-    <a-row :gutter="[16, 16]" class="mb-5">
-        <a-col :xs="24" :sm="8">
+    <a-row :gutter="[{ xs: 12, sm: 16 }, { xs: 12, sm: 16 }]" class="mb-5">
+        <a-col :xs="24" :sm="12" :md="8">
             <StatCard
                 title="Total Kotak P3K Aktif"
                 :value="props.summary.total_kits"
@@ -434,7 +436,7 @@ function toggleStatusFromDetail(): void {
                 :icon="SafetyCertificateOutlined"
             />
         </a-col>
-        <a-col :xs="24" :sm="8">
+        <a-col :xs="24" :sm="12" :md="8">
             <StatCard
                 title="Waktunya Cek Rutin"
                 :value="props.summary.needs_check"
@@ -443,7 +445,7 @@ function toggleStatusFromDetail(): void {
                 :icon="ClockCircleOutlined"
             />
         </a-col>
-        <a-col :xs="24" :sm="8">
+        <a-col :xs="24" :sm="24" :md="8">
             <StatCard
                 title="Perlu Isi Ulang / Perbaikan"
                 :value="props.summary.needs_refill"
@@ -457,7 +459,7 @@ function toggleStatusFromDetail(): void {
     <!-- Filter Bar -->
     <a-card :bordered="false" class="mb-4 shadow-xs">
         <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex flex-wrap items-center gap-2.5">
+            <div class="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
                 <a-input
                     v-model:value="filterState.search"
                     allow-clear
@@ -468,16 +470,18 @@ function toggleStatusFromDetail(): void {
                     <template #prefix><SearchOutlined class="text-slate-400" /></template>
                 </a-input>
 
-                <a-segmented
-                    v-model:value="filterState.status"
-                    :options="[
-                        { label: 'Semua', value: 'all' },
-                        { label: 'Perlu Cek', value: 'needs_check' },
-                        { label: 'Perlu Isi Ulang', value: 'needs_refill' },
-                        { label: 'Lengkap', value: 'good' },
-                    ]"
-                    @change="applyFilters"
-                />
+                <div class="w-full overflow-x-auto pb-0.5 sm:w-auto sm:pb-0">
+                    <a-segmented
+                        v-model:value="filterState.status"
+                        :options="[
+                            { label: 'Semua', value: 'all' },
+                            { label: 'Perlu Cek', value: 'needs_check' },
+                            { label: 'Perlu Isi Ulang', value: 'needs_refill' },
+                            { label: 'Lengkap', value: 'good' },
+                        ]"
+                        @change="applyFilters"
+                    />
+                </div>
             </div>
 
             <a-checkbox v-model:checked="filterState.show_inactive" @change="applyFilters">
@@ -573,7 +577,7 @@ function toggleStatusFromDetail(): void {
     <a-drawer
         v-model:open="kitDrawerOpen"
         :title="editingKit ? `Ubah Kotak P3K (${editingKit.code})` : 'Tambah Kotak P3K Baru'"
-        :width="600"
+        :width="drawerWidth(600)"
     >
         <a-form layout="vertical">
             <a-row :gutter="12">
@@ -695,7 +699,7 @@ function toggleStatusFromDetail(): void {
     <a-drawer
         v-model:open="inspectDrawerOpen"
         :title="inspectingKit ? `Cek Rutin: ${inspectingKit.name}` : 'Cek Rutin Kotak P3K'"
-        :width="620"
+        :width="drawerWidth(620)"
     >
         <a-form v-if="inspectingKit" layout="vertical">
             <a-row :gutter="12">
@@ -737,18 +741,18 @@ function toggleStatusFromDetail(): void {
                             <template v-else>Cukup</template>
                         </a-tag>
                     </div>
-                    <a-row :gutter="10">
-                        <a-col :span="8">
+                    <a-row :gutter="[10, 8]">
+                        <a-col :xs="24" :sm="8">
                             <div class="mb-1 text-xs text-slate-500">Standar</div>
                             <div class="flex h-8 items-center text-sm font-medium">
                                 {{ formatQty(line.standard_qty) }} {{ line.base_unit_code }}
                             </div>
                         </a-col>
-                        <a-col :span="8">
+                        <a-col :xs="12" :sm="8">
                             <div class="mb-1 text-xs text-slate-500">Sisa Aktual</div>
                             <a-input-number v-model:value="line.actual_qty" :min="0" class="w-full" />
                         </a-col>
-                        <a-col :span="8">
+                        <a-col :xs="12" :sm="8">
                             <div class="mb-1 text-xs text-slate-500">Rusak / Exp</div>
                             <a-input-number v-model:value="line.expired_or_damaged_qty" :min="0" class="w-full" />
                         </a-col>
@@ -784,7 +788,7 @@ function toggleStatusFromDetail(): void {
     <a-drawer
         v-model:open="refillDrawerOpen"
         :title="refillingKit ? `Isi Ulang: ${refillingKit.name}` : 'Isi Ulang Kotak P3K'"
-        :width="600"
+        :width="drawerWidth(600)"
     >
         <a-alert
             type="info"
@@ -838,8 +842,8 @@ function toggleStatusFromDetail(): void {
                                     }))
                                 "
                             />
-                            <div class="flex items-center gap-3">
-                                <div class="w-36">
+                            <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                                <div class="w-32 sm:w-36">
                                     <a-input-number v-model:value="line.qty" :min="0.01" class="w-full" />
                                 </div>
                                 <span class="text-xs text-slate-500">
@@ -877,7 +881,7 @@ function toggleStatusFromDetail(): void {
         </a-form>
 
         <template #footer>
-            <div class="flex justify-end gap-2">
+            <div class="flex flex-wrap justify-end gap-2">
                 <a-button @click="refillDrawerOpen = false">Batal</a-button>
                 <a-button type="primary" :loading="savingRefill" @click="submitRefill">
                     Simpan Isi Ulang & Potong Stok Klinik
@@ -890,20 +894,20 @@ function toggleStatusFromDetail(): void {
     <a-drawer
         v-model:open="detailDrawerOpen"
         :title="detailKit ? `${detailKit.name} (${detailKit.code})` : 'Detail Kotak P3K'"
-        :width="620"
+        :width="drawerWidth(620)"
     >
         <template #extra>
             <ExportMenuButton
                 v-if="detailKit"
                 size="small"
-                label="Ekspor Kotak Ini"
+                :label="isPhone ? 'Ekspor' : 'Ekspor Kotak Ini'"
                 report-type="first_aid_kits"
                 :params="{ kit_id: detailKit.id }"
             />
         </template>
         <template v-if="detailKit">
-            <a-descriptions :column="2" bordered size="small" class="mb-4">
-                <a-descriptions-item label="Lokasi" :span="2">{{ detailKit.location }}</a-descriptions-item>
+            <a-descriptions :column="isPhone ? 1 : 2" bordered size="small" class="mb-4">
+                <a-descriptions-item label="Lokasi" :span="isPhone ? 1 : 2">{{ detailKit.location }}</a-descriptions-item>
                 <a-descriptions-item label="PIC Area">{{ detailKit.pic_name || '-' }}</a-descriptions-item>
                 <a-descriptions-item label="Jadwal Cek">Setiap {{ detailKit.check_interval_days }} hari</a-descriptions-item>
                 <a-descriptions-item label="Cek Terakhir">{{ formatDate(detailKit.last_checked_at) }}</a-descriptions-item>
@@ -919,6 +923,7 @@ function toggleStatusFromDetail(): void {
                         :pagination="false"
                         row-key="id"
                         size="small"
+                        :scroll="{ x: 420 }"
                         :columns="[
                             { title: 'Barang', dataIndex: 'item_name', key: 'item_name' },
                             { title: 'Standar', key: 'std', width: 100 },
@@ -990,7 +995,7 @@ function toggleStatusFromDetail(): void {
         </template>
 
         <template v-if="detailKit" #footer>
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
                 <template v-if="can('first_aid_kits.manage')">
                     <a-popconfirm
                         v-if="!detailKit.has_history"

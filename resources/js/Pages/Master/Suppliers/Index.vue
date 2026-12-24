@@ -10,6 +10,7 @@ import {
 } from '@ant-design/icons-vue';
 import type { TableProps } from 'ant-design-vue';
 import PageHeader from '@/Components/PageHeader.vue';
+import { useBreakpoint } from '@/Composables/useBreakpoint';
 import { usePermissions } from '@/Composables/usePermissions';
 import type { PaginatedResponse, SupplierRecord } from '@/Types';
 
@@ -26,6 +27,7 @@ const props = defineProps<{
 }>();
 
 const { can } = usePermissions();
+const { isMobile, drawerWidth } = useBreakpoint();
 
 const filterState = reactive({
     search: props.filters.search || '',
@@ -215,6 +217,7 @@ function deleteSupplier(record: SupplierRecord): void {
                 :columns="columns"
                 :data-source="props.suppliers.data"
                 row-key="id"
+                :size="isMobile ? 'small' : 'middle'"
                 :scroll="{ x: 920 }"
                 :pagination="{
                     current: props.suppliers.current_page,
@@ -281,7 +284,7 @@ function deleteSupplier(record: SupplierRecord): void {
         <a-drawer
             v-model:open="drawerOpen"
             :title="editing ? 'Edit Supplier' : 'Tambah Supplier Baru'"
-            :width="520"
+            :width="drawerWidth(520)"
         >
             <a-form :model="form" layout="vertical" @finish="submitForm">
                 <a-row :gutter="12">

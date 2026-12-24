@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import dayjs from 'dayjs';
 import {
@@ -13,6 +13,7 @@ import {
 } from '@ant-design/icons-vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import StatCard from '@/Components/StatCard.vue';
+import { useBreakpoint } from '@/Composables/useBreakpoint';
 import { usePermissions } from '@/Composables/usePermissions';
 import type {
     ExpiryMonitoringSummary,
@@ -37,6 +38,7 @@ const props = defineProps<{
 }>();
 
 const { can } = usePermissions();
+const { isPhone, isMobile } = useBreakpoint();
 
 const filterState = reactive({
     search: props.filters.search || '',
@@ -66,15 +68,15 @@ const statusMeta: Record<string, { label: string; color: string }> = {
     depleted: { label: 'Habis', color: 'default' },
 };
 
-const columns = [
+const columns = computed(() => [
     { title: 'Tingkat Peringatan', key: 'alert', width: 175 },
     { title: 'Tanggal Expired', key: 'expiry_date', width: 140 },
     { title: 'Barang', key: 'item', width: 230 },
     { title: 'No. Batch & Lokasi', key: 'batch', width: 185 },
     { title: 'Sisa Stok & Nilai Berisiko', key: 'stock', width: 180 },
     { title: 'Status Batch', key: 'status', width: 120 },
-    { title: 'Aksi', key: 'actions', width: 165, fixed: 'right' as const },
-];
+    { title: 'Aksi', key: 'actions', width: 165, fixed: isPhone.value ? undefined : ('right' as const) },
+]);
 
 watch(
     () => props.filters.search,
@@ -305,6 +307,7 @@ function formatDate(value: string | null): string {
             :columns="columns"
             :data-source="props.batches.data"
             row-key="id"
+            :size="isMobile ? 'small' : 'middle'"
             :scroll="{ x: 1190 }"
             :pagination="{
                 current: props.batches.current_page,

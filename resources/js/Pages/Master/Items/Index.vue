@@ -11,6 +11,7 @@ import {
 } from '@ant-design/icons-vue';
 import type { TableProps } from 'ant-design-vue';
 import PageHeader from '@/Components/PageHeader.vue';
+import { useBreakpoint } from '@/Composables/useBreakpoint';
 import { usePermissions } from '@/Composables/usePermissions';
 import type {
     CategoryRef,
@@ -38,6 +39,7 @@ const props = defineProps<{
 }>();
 
 const { can } = usePermissions();
+const { isPhone, isMobile, drawerWidth } = useBreakpoint();
 
 const filterState = reactive({
     search: props.filters.search || '',
@@ -97,7 +99,7 @@ const selectedBaseUnitCode = computed(
     () => props.units.find((u) => u.id === form.base_unit_id)?.code || 'Unit Dasar'
 );
 
-const columns = [
+const columns = computed(() => [
     { title: 'SKU / Barcode', dataIndex: 'sku', key: 'sku', sorter: true, width: 150 },
     { title: 'Nama Barang', dataIndex: 'name', key: 'name', sorter: true, width: 240 },
     { title: 'Tipe / Kategori', key: 'category', width: 170 },
@@ -105,8 +107,8 @@ const columns = [
     { title: 'Pelacakan', key: 'tracking', width: 135 },
     { title: 'Stok / Min', dataIndex: 'min_stock', key: 'stock', sorter: true, width: 145 },
     { title: 'Status', key: 'status', width: 100 },
-    { title: 'Aksi', key: 'actions', width: 170, fixed: 'right' as const },
-];
+    { title: 'Aksi', key: 'actions', width: 170, fixed: isPhone.value ? undefined : ('right' as const) },
+]);
 
 function applyFilters(extra: Record<string, unknown> = {}): void {
     router.get(
@@ -345,17 +347,20 @@ function isLowStock(record: ItemRecord): boolean {
                     <a-select-option value="inactive">Nonaktif</a-select-option>
                 </a-select>
 
-                <a-button type="primary" ghost @click="applyFilters({ page: 1 })">Cari</a-button>
-                <a-button @click="resetFilters">
-                    <template #icon><ReloadOutlined /></template>
-                    Reset
-                </a-button>
+                <div class="flex w-full items-center gap-2 sm:w-auto">
+                    <a-button type="primary" ghost @click="applyFilters({ page: 1 })">Cari</a-button>
+                    <a-button @click="resetFilters">
+                        <template #icon><ReloadOutlined /></template>
+                        Reset
+                    </a-button>
+                </div>
             </div>
 
             <a-table
                 :columns="columns"
                 :data-source="props.items.data"
                 row-key="id"
+                :size="isMobile ? 'small' : 'middle'"
                 :scroll="{ x: 1120 }"
                 :pagination="{
                     current: props.items.current_page,
@@ -483,7 +488,7 @@ function isLowStock(record: ItemRecord): boolean {
         <a-drawer
             v-model:open="drawerOpen"
             :title="editingItem ? 'Edit Data Barang' : 'Tambah Barang Baru'"
-            :width="640"
+            :width="drawerWidth(640)"
             :destroy-on-close="false"
         >
             <a-form :model="form" layout="vertical" @finish="submitForm">
@@ -628,8 +633,8 @@ function isLowStock(record: ItemRecord): boolean {
                     </a-col>
                 </a-row>
 
-                <a-row :gutter="12" class="mb-3">
-                    <a-col :xs="12">
+                <a-row :gutter="[12, 12]" class="mb-3">
+                    <a-col :xs="24" :sm="12">
                         <div class="flex items-center justify-between rounded-lg border border-slate-200 p-3 dark:border-slate-700">
                             <div>
                                 <div class="text-xs font-medium">Lacak Batch/Lot</div>
@@ -638,7 +643,7 @@ function isLowStock(record: ItemRecord): boolean {
                             <a-switch v-model:checked="form.track_batch" />
                         </div>
                     </a-col>
-                    <a-col :xs="12">
+                    <a-col :xs="24" :sm="12">
                         <div class="flex items-center justify-between rounded-lg border border-slate-200 p-3 dark:border-slate-700">
                             <div>
                                 <div class="text-xs font-medium">Lacak Kedaluwarsa</div>
@@ -671,13 +676,13 @@ function isLowStock(record: ItemRecord): boolean {
                 <div
                     v-for="(row, index) in form.unit_conversions"
                     :key="index"
-                    class="mb-2 flex items-center gap-2"
+                    class="mb-2 flex flex-wrap items-center gap-2"
                 >
                     <span class="text-xs text-slate-500">1</span>
                     <a-select
                         v-model:value="row.from_unit_id"
                         placeholder="Satuan input"
-                        class="flex-1"
+                        class="min-w-[140px] flex-1"
                         :options="conversionUnitOptions"
                     />
                     <span class="text-xs text-slate-500">=</span>
@@ -685,7 +690,7 @@ function isLowStock(record: ItemRecord): boolean {
                         v-model:value="row.conversion_factor"
                         :min="0.0001"
                         :step="1"
-                        class="w-28"
+                        class="w-24 sm:w-28"
                     />
                     <span class="min-w-12 text-xs text-slate-500">{{ selectedBaseUnitCode }}</span>
                     <a-button type="text" danger @click="removeConversionRow(index)">
@@ -708,7 +713,7 @@ function isLowStock(record: ItemRecord): boolean {
         </a-drawer>
 
         <!-- Detail Drawer -->
-        <a-drawer v-model:open="detailDrawerOpen" title="Detail Barang" :width="480">
+        <a-drawer v-model:open="detailDrawerOpen" title="Detail Barang" :width="drawerWidth(480)">
             <template v-if="selectedItem">
                 <a-descriptions :column="1" bordered size="small">
                     <a-descriptions-item label="SKU">{{ selectedItem.sku }}</a-descriptions-item>

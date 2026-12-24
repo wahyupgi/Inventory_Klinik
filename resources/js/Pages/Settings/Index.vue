@@ -4,6 +4,7 @@ import { Head, router, useForm } from '@inertiajs/vue3';
 import { DeleteOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons-vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import ActionIconButton from '@/Components/ActionIconButton.vue';
+import { useBreakpoint } from '@/Composables/useBreakpoint';
 import { usePermissions } from '@/Composables/usePermissions';
 import type {
     SimpleCategorySettingItem,
@@ -19,6 +20,7 @@ const props = defineProps<{
 }>();
 
 const { can } = usePermissions();
+const { modalWidth } = useBreakpoint();
 
 const form = useForm({
     clinic_name: props.settings.clinic_name,
@@ -230,6 +232,7 @@ function deleteUnit(id: number): void {
                             :pagination="false"
                             row-key="id"
                             size="small"
+                            :scroll="{ x: 420 }"
                             :columns="[
                                 { title: 'No', key: 'no', width: 50, align: 'center' as const },
                                 { title: 'Nama', dataIndex: 'name', key: 'name' },
@@ -273,6 +276,7 @@ function deleteUnit(id: number): void {
                             :pagination="false"
                             row-key="id"
                             size="small"
+                            :scroll="{ x: 420 }"
                             :columns="[
                                 { title: 'No', key: 'no', width: 50, align: 'center' as const },
                                 { title: 'Kode', dataIndex: 'code', key: 'code', width: 85 },
@@ -311,6 +315,7 @@ function deleteUnit(id: number): void {
     <a-modal
         v-model:open="catModalOpen"
         title="Tambah Kategori"
+        :width="modalWidth(480)"
         ok-text="Simpan"
         cancel-text="Batal"
         :confirm-loading="catSaving"
@@ -342,6 +347,7 @@ function deleteUnit(id: number): void {
     <a-modal
         v-model:open="unitModalOpen"
         title="Tambah Satuan"
+        :width="modalWidth(480)"
         ok-text="Simpan"
         cancel-text="Batal"
         :confirm-loading="unitSaving"

@@ -19,6 +19,7 @@ import StatCard from '@/Components/StatCard.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import ExportMenuButton from '@/Components/ExportMenuButton.vue';
 import ActionIconButton from '@/Components/ActionIconButton.vue';
+import { useBreakpoint } from '@/Composables/useBreakpoint';
 import { usePermissions } from '@/Composables/usePermissions';
 import type { PaginatedResponse, PatientVisitRecord, TransactionUnitOption } from '@/Types';
 
@@ -50,6 +51,7 @@ const props = defineProps<{
 }>();
 
 const { can } = usePermissions();
+const { isMobile, drawerWidth } = useBreakpoint();
 
 const defaultDepartments = [
     'Produksi',
@@ -320,8 +322,8 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
     </PageHeader>
 
     <!-- Summary Row -->
-    <a-row :gutter="[16, 16]" class="mb-5">
-        <a-col :xs="24" :sm="8">
+    <a-row :gutter="[{ xs: 12, sm: 16 }, { xs: 12, sm: 16 }]" class="mb-5">
+        <a-col :xs="24" :sm="12" :md="8">
             <StatCard
                 title="Kunjungan Hari Ini"
                 :value="props.summary.today_count"
@@ -330,7 +332,7 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
                 :icon="HeartOutlined"
             />
         </a-col>
-        <a-col :xs="24" :sm="8">
+        <a-col :xs="24" :sm="12" :md="8">
             <StatCard
                 title="Kunjungan Bulan Ini"
                 :value="props.summary.month_count"
@@ -339,7 +341,7 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
                 :icon="CalendarOutlined"
             />
         </a-col>
-        <a-col :xs="24" :sm="8">
+        <a-col :xs="24" :sm="24" :md="8">
             <StatCard
                 title="Diberi Obat (Bulan Ini)"
                 :value="props.summary.with_medicine_count"
@@ -372,24 +374,28 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
                 @change="applyFilters(1)"
             />
 
-            <a-input
-                v-model:value="filterState.date_from"
-                type="date"
-                class="w-full sm:w-36"
-                @change="applyFilters(1)"
-            />
-            <span class="hidden text-xs text-slate-400 sm:inline">s/d</span>
-            <a-input
-                v-model:value="filterState.date_to"
-                type="date"
-                class="w-full sm:w-36"
-                @change="applyFilters(1)"
-            />
+            <div class="grid w-full grid-cols-2 items-center gap-2 sm:flex sm:w-auto">
+                <a-input
+                    v-model:value="filterState.date_from"
+                    type="date"
+                    class="w-full sm:w-36"
+                    @change="applyFilters(1)"
+                />
+                <span class="hidden text-xs text-slate-400 sm:inline">s/d</span>
+                <a-input
+                    v-model:value="filterState.date_to"
+                    type="date"
+                    class="w-full sm:w-36"
+                    @change="applyFilters(1)"
+                />
+            </div>
 
-            <a-button type="primary" ghost @click="applyFilters(1)">Cari</a-button>
-            <a-button @click="resetFilters">
-                <template #icon><ReloadOutlined /></template>
-            </a-button>
+            <div class="flex w-full items-center gap-2 sm:w-auto">
+                <a-button type="primary" ghost @click="applyFilters(1)">Cari</a-button>
+                <a-button @click="resetFilters">
+                    <template #icon><ReloadOutlined /></template>
+                </a-button>
+            </div>
         </div>
 
         <a-table
@@ -397,6 +403,7 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
             :columns="columns"
             :data-source="props.visits.data"
             row-key="id"
+            :size="isMobile ? 'small' : 'middle'"
             :scroll="{ x: 880 }"
             :pagination="{
                 current: props.visits.current_page,
@@ -451,7 +458,7 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
     <a-drawer
         v-model:open="drawerOpen"
         :title="editing ? `Ubah Kunjungan (${editing.visit_number})` : 'Catat Kunjungan Karyawan Sakit'"
-        :width="620"
+        :width="drawerWidth(620)"
     >
         <a-form layout="vertical">
             <a-row :gutter="12">
@@ -628,7 +635,7 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
     </a-drawer>
 
     <!-- Detail Drawer with Edit & Delete -->
-    <a-drawer v-model:open="detailDrawerOpen" title="Detail Kunjungan Pasien" :width="520">
+    <a-drawer v-model:open="detailDrawerOpen" title="Detail Kunjungan Pasien" :width="drawerWidth(520)">
         <template v-if="selected">
             <a-descriptions :column="1" bordered size="small" class="mb-4">
                 <a-descriptions-item label="No. Kunjungan">
@@ -653,6 +660,7 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
                 :pagination="false"
                 row-key="id"
                 size="small"
+                :scroll="{ x: 420 }"
                 :columns="[
                     { title: 'Nama Obat / Barang', dataIndex: 'item_name', key: 'item_name' },
                     { title: 'Jumlah', key: 'qty', width: 110 },
@@ -677,7 +685,7 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
         </template>
 
         <template v-if="selected" #footer>
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
                 <a-popconfirm
                     v-if="can('patient_visits.manage')"
                     title="Hapus catatan kunjungan ini? Jika ada obat yang diberikan, stok klinik akan otomatis dikembalikan."

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Component } from 'vue';
+import { useBreakpoint } from '@/Composables/useBreakpoint';
 
 defineProps<{
     title: string;
@@ -9,6 +10,8 @@ defineProps<{
     tone?: 'default' | 'primary' | 'success' | 'warning' | 'danger';
     icon?: Component;
 }>();
+
+const { isPhone } = useBreakpoint();
 
 const toneClasses: Record<string, string> = {
     default: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
@@ -21,21 +24,28 @@ const toneClasses: Record<string, string> = {
 
 <template>
     <a-card :bordered="false" class="h-full shadow-xs">
-        <div class="flex items-start justify-between gap-3">
+        <div class="flex items-start justify-between gap-2 sm:gap-3">
             <div class="min-w-0 flex-1">
                 <a-statistic
                     :title="title"
                     :value="value"
                     :suffix="suffix"
-                    :value-style="{ fontSize: '26px', fontWeight: 600, lineHeight: '32px' }"
+                    :value-style="{
+                        fontSize: isPhone ? '22px' : '26px',
+                        fontWeight: 600,
+                        lineHeight: isPhone ? '28px' : '32px',
+                    }"
                 />
-                <p v-if="description" class="mt-2 mb-0 text-xs text-slate-500 dark:text-slate-400">
+                <p
+                    v-if="description"
+                    class="mt-1.5 mb-0 text-[11px] leading-snug text-slate-500 sm:mt-2 sm:text-xs dark:text-slate-400"
+                >
                     {{ description }}
                 </p>
             </div>
             <div
                 v-if="icon"
-                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg"
+                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-base sm:h-11 sm:w-11 sm:text-lg"
                 :class="toneClasses[tone || 'primary']"
             >
                 <component :is="icon" />

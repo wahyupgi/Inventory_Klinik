@@ -9,7 +9,10 @@ import {
     SafetyCertificateOutlined,
     SearchOutlined,
 } from '@ant-design/icons-vue';
+import { useBreakpoint } from '@/Composables/useBreakpoint';
 import type { GlobalSearchResults } from '@/Types';
+
+const { isPhone, modalWidth } = useBreakpoint();
 
 const props = defineProps<{
     open: boolean;
@@ -99,24 +102,30 @@ function goTo(url: string): void {
         :open="open"
         :footer="null"
         :closable="false"
-        :width="560"
+        :width="modalWidth(560)"
         centered
-        :body-style="{ padding: '16px' }"
+        :body-style="{ padding: isPhone ? '12px' : '16px' }"
         @cancel="close"
     >
-        <a-input
-            ref="inputRef"
-            v-model:value="query"
-            size="large"
-            allow-clear
-            placeholder="Cari obat, barang, kotak P3K, atau catatan..."
-        >
-            <template #prefix>
-                <SearchOutlined class="text-slate-400" />
-            </template>
-        </a-input>
+        <div class="flex items-center gap-2">
+            <a-input
+                ref="inputRef"
+                v-model:value="query"
+                size="large"
+                allow-clear
+                class="min-w-0 flex-1"
+                placeholder="Cari obat, barang, kotak P3K, atau catatan..."
+            >
+                <template #prefix>
+                    <SearchOutlined class="text-slate-400" />
+                </template>
+            </a-input>
+            <a-button type="text" class="shrink-0 sm:hidden" @click="close">
+                Batal
+            </a-button>
+        </div>
 
-        <div class="mt-4 max-h-96 overflow-y-auto">
+        <div class="mt-4 max-h-[60vh] overflow-y-auto sm:max-h-96">
             <div v-if="loading" class="py-8 text-center">
                 <a-spin />
             </div>

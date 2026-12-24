@@ -18,6 +18,7 @@ import PageHeader from '@/Components/PageHeader.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import ExportMenuButton from '@/Components/ExportMenuButton.vue';
 import ActionIconButton from '@/Components/ActionIconButton.vue';
+import { useBreakpoint } from '@/Composables/useBreakpoint';
 import { usePermissions } from '@/Composables/usePermissions';
 import type {
     CategoryRef,
@@ -53,6 +54,7 @@ const props = defineProps<{
 }>();
 
 const { can } = usePermissions();
+const { isPhone, isMobile, drawerWidth, modalWidth } = useBreakpoint();
 
 const activeTab = ref(props.tab || 'all');
 const expiryPage = ref(1);
@@ -152,7 +154,7 @@ function formatDateTime(value: string | null): string {
     return dayjs(value).format('DD MMM YYYY HH:mm');
 }
 
-const stockColumns = [
+const stockColumns = computed(() => [
     { title: 'No', key: 'no', width: 56, align: 'center' as const },
     { title: 'Nama Obat / Barang', dataIndex: 'name', key: 'name', sorter: true },
     { title: 'Kategori', dataIndex: 'category_name', key: 'category_name', width: 150 },
@@ -161,7 +163,7 @@ const stockColumns = [
     { title: 'Kadaluarsa Terdekat', key: 'nearest_expiry', width: 170 },
     { title: 'Status', key: 'stock_status', width: 115 },
     { title: 'Aksi', key: 'actions', width: 76, align: 'center' as const, fixed: 'right' as const },
-];
+]);
 
 const lowStockColumns = [
     { title: 'No', key: 'no', width: 56, align: 'center' as const },
@@ -172,14 +174,14 @@ const lowStockColumns = [
     { title: 'Status', key: 'status', width: 110 },
 ];
 
-const expiryColumns = [
+const expiryColumns = computed(() => [
     { title: 'No', key: 'no', width: 56, align: 'center' as const },
     { title: 'Nama Obat / Barang', dataIndex: 'item_name', key: 'item_name' },
     { title: 'Tanggal Kadaluarsa', key: 'expiry_date', width: 165 },
     { title: 'Sisa Hari', key: 'days', width: 140 },
     { title: 'Jumlah', key: 'qty', width: 130 },
-    { title: 'Aksi', key: 'actions', width: 160, fixed: 'right' as const },
-];
+    { title: 'Aksi', key: 'actions', width: 160, fixed: isPhone.value ? undefined : ('right' as const) },
+]);
 
 const movementColumns = [
     { title: 'No', key: 'no', width: 56, align: 'center' as const },
@@ -474,16 +476,19 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                         @change="applyFilters(1)"
                     />
 
-                    <a-button type="primary" ghost @click="applyFilters(1)">Cari</a-button>
-                    <a-button @click="resetFilters">
-                        <template #icon><ReloadOutlined /></template>
-                    </a-button>
+                    <div class="flex w-full items-center gap-2 sm:w-auto">
+                        <a-button type="primary" ghost @click="applyFilters(1)">Cari</a-button>
+                        <a-button @click="resetFilters">
+                            <template #icon><ReloadOutlined /></template>
+                        </a-button>
+                    </div>
                 </div>
 
                 <a-table
                     :columns="stockColumns"
                     :data-source="props.stocks.data"
                     row-key="id"
+                    :size="isMobile ? 'small' : 'middle'"
                     :scroll="{ x: 860 }"
                     :pagination="{
                         current: props.stocks.current_page,
@@ -580,7 +585,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                     <div class="text-sm text-slate-600 dark:text-slate-300">
                         Daftar obat dan barang yang habis atau di bawah stok minimum untuk diambil ke gudang / pengadaan.
                     </div>
-                    <a-space v-if="props.lowStockSuggestions.length > 0">
+                    <div v-if="props.lowStockSuggestions.length > 0" class="flex w-full flex-wrap gap-2 sm:w-auto">
                         <a-button @click="copyLowStockList">
                             <template #icon><CopyOutlined /></template>
                             Salin Daftar
@@ -589,7 +594,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                             <template #icon><ArrowDownOutlined /></template>
                             Ambil Stok Sekarang
                         </a-button>
-                    </a-space>
+                    </div>
                 </div>
 
                 <a-table
@@ -598,6 +603,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                     :data-source="props.lowStockSuggestions"
                     :pagination="false"
                     row-key="id"
+                    :size="isMobile ? 'small' : 'middle'"
                     :scroll="{ x: 640 }"
                 >
                     <template #bodyCell="{ column, record, index }">
@@ -654,6 +660,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                     :data-source="props.expiryAlerts"
                     :pagination="{ current: expiryPage, pageSize: 15, showSizeChanger: false }"
                     row-key="id"
+                    :size="isMobile ? 'small' : 'middle'"
                     :scroll="{ x: 750 }"
                     @change="(p: { current?: number }) => { expiryPage = p.current || 1; }"
                 >
@@ -720,6 +727,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                     :data-source="props.recentMovements"
                     :pagination="{ current: movementPage, pageSize: 15, showSizeChanger: false }"
                     row-key="id"
+                    :size="isMobile ? 'small' : 'middle'"
                     :scroll="{ x: 870 }"
                     @change="(p: { current?: number }) => { movementPage = p.current || 1; }"
                 >
@@ -768,7 +776,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
     </a-card>
 
     <!-- Detail Barang Drawer with Edit & Delete -->
-    <a-drawer v-model:open="detailDrawerOpen" title="Detail Barang" :width="480">
+    <a-drawer v-model:open="detailDrawerOpen" title="Detail Barang" :width="drawerWidth(480)">
         <template v-if="selectedItem">
             <a-descriptions :column="1" bordered size="small" class="mb-4">
                 <a-descriptions-item label="Nama Barang">{{ selectedItem.name }}</a-descriptions-item>
@@ -831,7 +839,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
         </template>
 
         <template v-if="selectedItem" #footer>
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
                 <a-popconfirm
                     v-if="can('items.deactivate')"
                     title="Hapus barang ini? (Hanya bisa jika belum pernah ada transaksi)"
@@ -866,7 +874,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
     <a-modal
         v-model:open="itemModalOpen"
         :title="editingItem ? 'Ubah Data Barang' : 'Tambah Obat / Barang Baru'"
-        :width="560"
+        :width="modalWidth(560)"
         :confirm-loading="savingItem"
         ok-text="Simpan"
         cancel-text="Batal"
@@ -883,7 +891,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
             </a-form-item>
 
             <a-row :gutter="12">
-                <a-col :span="12">
+                <a-col :xs="24" :sm="12">
                     <a-form-item
                         label="Kategori"
                         required
@@ -897,7 +905,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                         />
                     </a-form-item>
                 </a-col>
-                <a-col :span="12">
+                <a-col :xs="24" :sm="12">
                     <a-form-item
                         label="Satuan Dasar (Terkecil)"
                         required
@@ -917,7 +925,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
             </a-row>
 
             <a-row :gutter="12">
-                <a-col :span="12">
+                <a-col :xs="24" :sm="12">
                     <a-form-item
                         label="Batas Stok Minimum"
                         required
@@ -928,7 +936,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                         <a-input-number v-model:value="itemForm.min_stock" :min="0" class="w-full" />
                     </a-form-item>
                 </a-col>
-                <a-col :span="12">
+                <a-col :xs="24" :sm="12">
                     <a-form-item label="Lacak Tanggal Kadaluarsa">
                         <div class="pt-1">
                             <a-switch v-model:checked="itemForm.track_expiry" />

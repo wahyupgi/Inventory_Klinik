@@ -15,6 +15,7 @@ import PageHeader from '@/Components/PageHeader.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import ExportMenuButton from '@/Components/ExportMenuButton.vue';
 import ActionIconButton from '@/Components/ActionIconButton.vue';
+import { useBreakpoint } from '@/Composables/useBreakpoint';
 import { usePermissions } from '@/Composables/usePermissions';
 import type {
     DocumentStatusValue,
@@ -40,6 +41,7 @@ const props = defineProps<{
 }>();
 
 const { can } = usePermissions();
+const { isMobile, drawerWidth } = useBreakpoint();
 
 const nurseIssueTypes = [
     { label: 'Pemakaian Klinik', value: 'clinic_use' },
@@ -368,10 +370,12 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
                 @change="applyFilters(1)"
             />
 
-            <a-button type="primary" ghost @click="applyFilters(1)">Cari</a-button>
-            <a-button @click="resetFilters">
-                <template #icon><ReloadOutlined /></template>
-            </a-button>
+            <div class="flex w-full items-center gap-2 sm:w-auto">
+                <a-button type="primary" ghost @click="applyFilters(1)">Cari</a-button>
+                <a-button @click="resetFilters">
+                    <template #icon><ReloadOutlined /></template>
+                </a-button>
+            </div>
         </div>
 
         <a-table
@@ -379,6 +383,7 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
             :columns="columns"
             :data-source="props.issues.data"
             row-key="id"
+            :size="isMobile ? 'small' : 'middle'"
             :scroll="{ x: 820 }"
             :pagination="{
                 current: props.issues.current_page,
@@ -435,7 +440,7 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
     <a-drawer
         v-model:open="drawerOpen"
         :title="editing ? `Ubah Catatan (${editing.issue_number})` : 'Catat Pemakaian Klinik'"
-        :width="580"
+        :width="drawerWidth(580)"
     >
         <a-form layout="vertical">
             <a-row :gutter="12">
@@ -587,7 +592,7 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
     </a-drawer>
 
     <!-- Detail Drawer with Edit & Delete -->
-    <a-drawer v-model:open="detailDrawerOpen" title="Detail Pemakaian" :width="500">
+    <a-drawer v-model:open="detailDrawerOpen" title="Detail Pemakaian" :width="drawerWidth(500)">
         <template v-if="selected">
             <a-descriptions :column="1" bordered size="small" class="mb-4">
                 <a-descriptions-item label="No. Catatan">{{ selected.issue_number }}</a-descriptions-item>
@@ -611,6 +616,7 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
                 :pagination="false"
                 row-key="id"
                 size="small"
+                :scroll="{ x: 420 }"
                 :columns="[
                     { title: 'Barang', dataIndex: 'item_name', key: 'item_name' },
                     { title: 'Jumlah', key: 'qty', width: 130 },
@@ -632,7 +638,7 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
         </template>
 
         <template v-if="selected" #footer>
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
                 <a-popconfirm
                     v-if="canDeleteRecord(selected)"
                     :title="

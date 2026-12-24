@@ -17,6 +17,7 @@ import PageHeader from '@/Components/PageHeader.vue';
 import StatCard from '@/Components/StatCard.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import ChartCanvas from '@/Components/ChartCanvas.vue';
+import { useBreakpoint } from '@/Composables/useBreakpoint';
 import { useTheme } from '@/Composables/useTheme';
 import type {
     DashboardCharts,
@@ -38,6 +39,7 @@ const props = defineProps<{
 }>();
 
 const { isDark } = useTheme();
+const { isPhone } = useBreakpoint();
 
 const selectedRange = ref<string>(props.range || '14d');
 const autoRefresh = ref<boolean>(true);
@@ -400,65 +402,77 @@ function go(routeName: string, params: Record<string, string> = {}): void {
         subtitle="Pantau kunjungan karyawan sakit, pergerakan obat, dan kondisi Kotak P3K secara realtime."
     >
         <template #actions>
-            <a-button type="primary" @click="go('patient-visits.index')">
-                <template #icon><HeartOutlined /></template>
-                Catat Pasien Sakit
-            </a-button>
-            <a-button @click="go('transactions.goods-receipts.index')">
-                <template #icon><ArrowDownOutlined /></template>
-                Ambil Stok
-            </a-button>
-            <a-button @click="go('transactions.goods-issues.index')">
-                <template #icon><ArrowUpOutlined /></template>
-                Catat Pemakaian
-            </a-button>
-            <a-button @click="go('first-aid-kits.index')">
-                <template #icon><SafetyCertificateOutlined /></template>
-                Cek / Isi P3K
-            </a-button>
+            <div class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+                <a-button type="primary" class="w-full sm:w-auto" @click="go('patient-visits.index')">
+                    <template #icon><HeartOutlined /></template>
+                    Catat Pasien Sakit
+                </a-button>
+                <a-button class="w-full sm:w-auto" @click="go('transactions.goods-receipts.index')">
+                    <template #icon><ArrowDownOutlined /></template>
+                    Ambil Stok
+                </a-button>
+                <a-button class="w-full sm:w-auto" @click="go('transactions.goods-issues.index')">
+                    <template #icon><ArrowUpOutlined /></template>
+                    Catat Pemakaian
+                </a-button>
+                <a-button class="w-full sm:w-auto" @click="go('first-aid-kits.index')">
+                    <template #icon><SafetyCertificateOutlined /></template>
+                    Cek / Isi P3K
+                </a-button>
+            </div>
         </template>
     </PageHeader>
 
     <!-- Real-Time Control Bar -->
     <a-card :bordered="false" class="mb-4 shadow-xs" :body-style="{ padding: '10px 16px' }">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5 text-xs">
-                <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                    <span class="relative flex h-2 w-2">
-                        <span
-                            v-if="autoRefresh"
-                            class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"
-                        />
-                        <span
-                            class="relative inline-flex h-2 w-2 rounded-full"
-                            :class="autoRefresh ? 'bg-emerald-500' : 'bg-slate-400'"
-                        />
+        <div class="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
+            <div class="flex items-center justify-between gap-2.5 text-xs md:justify-start">
+                <div class="flex min-w-0 items-center gap-2">
+                    <span class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                        <span class="relative flex h-2 w-2">
+                            <span
+                                v-if="autoRefresh"
+                                class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"
+                            />
+                            <span
+                                class="relative inline-flex h-2 w-2 rounded-full"
+                                :class="autoRefresh ? 'bg-emerald-500' : 'bg-slate-400'"
+                            />
+                        </span>
+                        {{ autoRefresh ? 'Live' : 'Dijeda' }}
                     </span>
-                    {{ autoRefresh ? 'Live' : 'Dijeda' }}
-                </span>
-                <span class="text-slate-500 dark:text-slate-400">
-                    Diperbarui pukul <strong class="font-medium text-slate-700 dark:text-slate-200">{{ lastUpdatedLabel }}</strong>
-                </span>
+                    <span class="truncate text-slate-500 dark:text-slate-400">
+                        Diperbarui <strong class="font-medium text-slate-700 dark:text-slate-200">{{ lastUpdatedLabel }}</strong>
+                    </span>
+                </div>
+
+                <a-button size="small" class="shrink-0 md:hidden" :loading="isRefreshing" @click="refreshLive">
+                    <template #icon><SyncOutlined :spin="isRefreshing" /></template>
+                    Segarkan
+                </a-button>
             </div>
 
-            <div class="flex flex-wrap items-center gap-3">
-                <a-segmented
-                    :value="selectedRange"
-                    size="small"
-                    :options="[
-                        { label: '7 Hari', value: '7d' },
-                        { label: '14 Hari', value: '14d' },
-                        { label: '30 Hari', value: '30d' },
-                    ]"
-                    @change="handleRangeChange"
-                />
+            <div class="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 md:justify-end">
+                <div class="min-w-0 flex-1 sm:flex-none">
+                    <a-segmented
+                        :value="selectedRange"
+                        size="small"
+                        :block="isPhone"
+                        :options="[
+                            { label: '7 Hari', value: '7d' },
+                            { label: '14 Hari', value: '14d' },
+                            { label: '30 Hari', value: '30d' },
+                        ]"
+                        @change="handleRangeChange"
+                    />
+                </div>
 
-                <div class="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                <div class="flex shrink-0 items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                     <span>Auto-refresh</span>
                     <a-switch v-model:checked="autoRefresh" size="small" />
                 </div>
 
-                <a-button size="small" :loading="isRefreshing" @click="refreshLive">
+                <a-button size="small" class="hidden shrink-0 md:inline-flex" :loading="isRefreshing" @click="refreshLive">
                     <template #icon><SyncOutlined :spin="isRefreshing" /></template>
                     Segarkan
                 </a-button>
@@ -467,8 +481,8 @@ function go(routeName: string, params: Record<string, string> = {}): void {
     </a-card>
 
     <!-- 4 Actionable KPI Cards -->
-    <a-row :gutter="[16, 16]" class="mb-4">
-        <a-col :xs="24" :sm="12" :xl="6">
+    <a-row :gutter="[{ xs: 12, sm: 16 }, { xs: 12, sm: 16 }]" class="mb-4">
+        <a-col :xs="12" :sm="12" :xl="6">
             <div class="h-full cursor-pointer transition hover:-translate-y-0.5" @click="go('patient-visits.index')">
                 <StatCard
                     title="Pasien Hari Ini"
@@ -479,7 +493,7 @@ function go(routeName: string, params: Record<string, string> = {}): void {
                 />
             </div>
         </a-col>
-        <a-col :xs="24" :sm="12" :xl="6">
+        <a-col :xs="12" :sm="12" :xl="6">
             <div class="h-full cursor-pointer transition hover:-translate-y-0.5" @click="go('inventory.stocks.index', { tab: 'low' })">
                 <StatCard
                     title="Stok Habis / Menipis"
@@ -490,7 +504,7 @@ function go(routeName: string, params: Record<string, string> = {}): void {
                 />
             </div>
         </a-col>
-        <a-col :xs="24" :sm="12" :xl="6">
+        <a-col :xs="12" :sm="12" :xl="6">
             <div class="h-full cursor-pointer transition hover:-translate-y-0.5" @click="go('inventory.stocks.index', { tab: 'expiry' })">
                 <StatCard
                     :title="`Kadaluarsa / ≤ ${props.warningDays} Hari`"
@@ -501,7 +515,7 @@ function go(routeName: string, params: Record<string, string> = {}): void {
                 />
             </div>
         </a-col>
-        <a-col :xs="24" :sm="12" :xl="6">
+        <a-col :xs="12" :sm="12" :xl="6">
             <div class="h-full cursor-pointer transition hover:-translate-y-0.5" @click="go('first-aid-kits.index')">
                 <StatCard
                     title="Kotak P3K Perlu Perhatian"
@@ -526,7 +540,7 @@ function go(routeName: string, params: Record<string, string> = {}): void {
                     type="line"
                     :data="visitTrendData"
                     :options="visitTrendOptions"
-                    :height="250"
+                    :height="isPhone ? 210 : 250"
                 />
                 <EmptyState
                     v-else
@@ -546,7 +560,7 @@ function go(routeName: string, params: Record<string, string> = {}): void {
                     type="bar"
                     :data="stockFlowData"
                     :options="stockFlowOptions"
-                    :height="250"
+                    :height="isPhone ? 210 : 250"
                 />
                 <EmptyState
                     v-else
@@ -569,7 +583,7 @@ function go(routeName: string, params: Record<string, string> = {}): void {
                     type="bar"
                     :data="topMedicinesData"
                     :options="topMedicinesOptions"
-                    :height="230"
+                    :height="isPhone ? 200 : 230"
                 />
                 <EmptyState
                     v-else
@@ -589,7 +603,7 @@ function go(routeName: string, params: Record<string, string> = {}): void {
                     type="doughnut"
                     :data="departmentData"
                     :options="departmentOptions"
-                    :height="230"
+                    :height="isPhone ? 200 : 230"
                 />
                 <EmptyState
                     v-else
@@ -609,7 +623,7 @@ function go(routeName: string, params: Record<string, string> = {}): void {
                     type="doughnut"
                     :data="stockHealthData"
                     :options="stockHealthOptions"
-                    :height="230"
+                    :height="isPhone ? 200 : 230"
                 />
                 <EmptyState
                     v-else
@@ -622,7 +636,7 @@ function go(routeName: string, params: Record<string, string> = {}): void {
 
     <!-- Bottom Live Operational Lists -->
     <a-row :gutter="[16, 16]">
-        <a-col :xs="24" :lg="8">
+        <a-col :xs="24" :md="12" :lg="8">
             <a-card title="Kunjungan Pasien Terbaru" :bordered="false" class="h-full shadow-xs">
                 <template #extra>
                     <a-button type="link" size="small" @click="go('patient-visits.index')">
@@ -662,7 +676,7 @@ function go(routeName: string, params: Record<string, string> = {}): void {
             </a-card>
         </a-col>
 
-        <a-col :xs="24" :lg="8">
+        <a-col :xs="24" :md="12" :lg="8">
             <a-card title="Perlu Diambil ke Gudang" :bordered="false" class="h-full shadow-xs">
                 <template #extra>
                     <a-button
@@ -704,7 +718,7 @@ function go(routeName: string, params: Record<string, string> = {}): void {
             </a-card>
         </a-col>
 
-        <a-col :xs="24" :lg="8">
+        <a-col :xs="24" :md="24" :lg="8">
             <a-card title="Status Kotak P3K Pabrik" :bordered="false" class="h-full shadow-xs">
                 <template #extra>
                     <a-button type="link" size="small" @click="go('first-aid-kits.index')">

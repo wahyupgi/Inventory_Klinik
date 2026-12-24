@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch, type Component } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import { message } from 'ant-design-vue';
 import {
     ArrowDownOutlined,
     ArrowUpOutlined,
     BulbOutlined,
+    CloseOutlined,
     DashboardOutlined,
     HeartOutlined,
     InboxOutlined,
@@ -19,20 +20,90 @@ import {
     SettingOutlined,
     UserOutlined,
 } from '@ant-design/icons-vue';
-import { watch } from 'vue';
 import GlobalSearchModal from '@/Components/GlobalSearchModal.vue';
+import { useBreakpoint } from '@/Composables/useBreakpoint';
 import { useTheme } from '@/Composables/useTheme';
 import { usePermissions } from '@/Composables/usePermissions';
 import type { SharedPageProps } from '@/Types';
 
+interface NavItem {
+    key: string;
+    routeName: string;
+    label: string;
+    icon: Component;
+}
+
 const page = usePage<SharedPageProps>();
 const { isDark, antdThemeConfig, toggleTheme } = useTheme();
 const { can } = usePermissions();
+const { viewportWidth, isPhone, isMobile, isTablet, isDesktop } = useBreakpoint();
 
 const collapsed = ref<boolean>(Boolean(page.props.auth?.user?.preferences?.sidebar_collapsed));
-const mobileDrawerOpen = ref<boolean>(false);
-const isMobile = ref<boolean>(false);
+const navDrawerOpen = ref<boolean>(false);
 const searchOpen = ref<boolean>(false);
+
+const navDrawerWidth = computed(() => Math.min(280, Math.round(viewportWidth.value * 0.85)));
+
+const navItems = computed<NavItem[]>(() => {
+    const items: Array<NavItem & { allowed: boolean }> = [
+        {
+            key: 'dashboard',
+            routeName: 'dashboard',
+            label: 'Dashboard',
+            icon: DashboardOutlined,
+            allowed: can('dashboard.view'),
+        },
+        {
+            key: 'visits',
+            routeName: 'patient-visits.index',
+            label: 'Kunjungan Pasien',
+            icon: HeartOutlined,
+            allowed: can('patient_visits.view'),
+        },
+        {
+            key: 'stocks',
+            routeName: 'inventory.stocks.index',
+            label: 'Stok & Barang',
+            icon: InboxOutlined,
+            allowed: can('stocks.view'),
+        },
+        {
+            key: 'restock',
+            routeName: 'transactions.goods-receipts.index',
+            label: 'Ambil Stok',
+            icon: ArrowDownOutlined,
+            allowed: can('goods_receipts.view'),
+        },
+        {
+            key: 'usage',
+            routeName: 'transactions.goods-issues.index',
+            label: 'Pemakaian Klinik',
+            icon: ArrowUpOutlined,
+            allowed: can('goods_issues.view'),
+        },
+        {
+            key: 'p3k',
+            routeName: 'first-aid-kits.index',
+            label: 'Kotak P3K',
+            icon: SafetyCertificateOutlined,
+            allowed: can('first_aid_kits.view'),
+        },
+        {
+            key: 'settings',
+            routeName: 'settings.edit',
+            label: 'Pengaturan',
+            icon: SettingOutlined,
+            allowed: can('settings.view'),
+        },
+    ];
+    return items.filter((item) => item.allowed);
+});
+
+watch(isDesktop, (desktop) => {
+    if (desktop) {
+        navDrawerOpen.value = false;
+    }
+});
 
 const user = computed(() => page.props.auth?.user);
 const clinicName = computed(() => page.props.clinicSettings?.clinic_name || 'Klinik Pabrik');
@@ -91,13 +162,6 @@ const userInitials = computed(() => {
         .map((part) => part.charAt(0).toUpperCase())
         .join('');
 });
-
-function handleResize(): void {
-    isMobile.value = window.innerWidth < 992;
-    if (!isMobile.value) {
-        mobileDrawerOpen.value = false;
-    }
-}
 
 function handleKeydown(event: KeyboardEvent): void {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
@@ -181,8 +245,6 @@ async function runSequentialWarmup(): Promise<void> {
 }
 
 onMounted(() => {
-    handleResize();
-    window.addEventListener('resize', handleResize);
     window.addEventListener('keydown', handleKeydown);
     removeStartListener = router.on('start', (event) => {
         const visit = event.detail.visit;
@@ -212,7 +274,6 @@ onUnmounted(() => {
     warmupCancelled = true;
     if (warmupTimer) clearTimeout(warmupTimer);
     cancelScheduledPrefetch();
-    window.removeEventListener('resize', handleResize);
     window.removeEventListener('keydown', handleKeydown);
     if (removeStartListener) {
         removeStartListener();
@@ -242,8 +303,8 @@ watch(
 );
 
 function toggleSidebar(): void {
-    if (isMobile.value) {
-        mobileDrawerOpen.value = !mobileDrawerOpen.value;
+    if (!isDesktop.value) {
+        navDrawerOpen.value = !navDrawerOpen.value;
         return;
     }
     collapsed.value = !collapsed.value;
@@ -256,7 +317,7 @@ function toggleSidebar(): void {
 
 function navigate(routeName: string): void {
     cancelScheduledPrefetch();
-    mobileDrawerOpen.value = false;
+    navDrawerOpen.value = false;
     const targetKey = routeKeyMap[routeName];
     if (routeBasedKey.value === targetKey && pendingKey.value === null) {
         return;
@@ -273,14 +334,14 @@ function handleLogout(): void {
 <template>
     <a-config-provider :theme="antdThemeConfig">
         <a-layout class="min-h-screen">
-            <!-- Desktop Sidebar -->
+            <!-- Tablet Icon Rail & Desktop Sidebar -->
             <a-layout-sider
                 v-if="!isMobile"
-                v-model:collapsed="collapsed"
+                :collapsed="isTablet ? true : collapsed"
                 :trigger="null"
                 collapsible
-                :width="244"
-                :collapsed-width="76"
+                :width="isTablet ? 72 : 244"
+                :collapsed-width="isTablet ? 72 : 76"
                 :theme="isDark ? 'dark' : 'light'"
                 class="sticky! top-0 z-30 h-screen self-start border-r"
                 :class="isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-white'"
@@ -290,7 +351,7 @@ function handleLogout(): void {
                         class="flex h-16 shrink-0 items-center gap-3 border-b px-4"
                         :class="[
                             isDark ? 'border-slate-800' : 'border-slate-200',
-                            collapsed ? 'justify-center' : '',
+                            isTablet || collapsed ? 'justify-center px-0' : '',
                         ]"
                     >
                         <div
@@ -298,7 +359,7 @@ function handleLogout(): void {
                         >
                             <MedicineBoxOutlined />
                         </div>
-                        <div v-if="!collapsed" class="min-w-0">
+                        <div v-if="!isTablet && !collapsed" class="min-w-0">
                             <div class="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
                                 Stok Klinik
                             </div>
@@ -317,203 +378,132 @@ function handleLogout(): void {
                             style="background: transparent"
                         >
                             <a-menu-item
-                                v-if="can('dashboard.view')"
-                                key="dashboard"
-                                @mouseenter="schedulePrefetch('dashboard')"
+                                v-for="item in navItems"
+                                :key="item.key"
+                                @mouseenter="schedulePrefetch(item.routeName)"
                                 @mouseleave="cancelScheduledPrefetch"
-                                @click="navigate('dashboard')"
+                                @click="navigate(item.routeName)"
                             >
-                                <template #icon><DashboardOutlined /></template>
-                                <span>Dashboard</span>
-                            </a-menu-item>
-
-                            <a-menu-item
-                                v-if="can('patient_visits.view')"
-                                key="visits"
-                                @mouseenter="schedulePrefetch('patient-visits.index')"
-                                @mouseleave="cancelScheduledPrefetch"
-                                @click="navigate('patient-visits.index')"
-                            >
-                                <template #icon><HeartOutlined /></template>
-                                <span>Kunjungan Pasien</span>
-                            </a-menu-item>
-
-                            <a-menu-item
-                                v-if="can('stocks.view')"
-                                key="stocks"
-                                @mouseenter="schedulePrefetch('inventory.stocks.index')"
-                                @mouseleave="cancelScheduledPrefetch"
-                                @click="navigate('inventory.stocks.index')"
-                            >
-                                <template #icon><InboxOutlined /></template>
-                                <span>Stok & Barang</span>
-                            </a-menu-item>
-
-                            <a-menu-item
-                                v-if="can('goods_receipts.view')"
-                                key="restock"
-                                @mouseenter="schedulePrefetch('transactions.goods-receipts.index')"
-                                @mouseleave="cancelScheduledPrefetch"
-                                @click="navigate('transactions.goods-receipts.index')"
-                            >
-                                <template #icon><ArrowDownOutlined /></template>
-                                <span>Ambil Stok</span>
-                            </a-menu-item>
-
-                            <a-menu-item
-                                v-if="can('goods_issues.view')"
-                                key="usage"
-                                @mouseenter="schedulePrefetch('transactions.goods-issues.index')"
-                                @mouseleave="cancelScheduledPrefetch"
-                                @click="navigate('transactions.goods-issues.index')"
-                            >
-                                <template #icon><ArrowUpOutlined /></template>
-                                <span>Pemakaian Klinik</span>
-                            </a-menu-item>
-
-                            <a-menu-item
-                                v-if="can('first_aid_kits.view')"
-                                key="p3k"
-                                @mouseenter="schedulePrefetch('first-aid-kits.index')"
-                                @mouseleave="cancelScheduledPrefetch"
-                                @click="navigate('first-aid-kits.index')"
-                            >
-                                <template #icon><SafetyCertificateOutlined /></template>
-                                <span>Kotak P3K</span>
-                            </a-menu-item>
-
-                            <a-menu-item
-                                v-if="can('settings.view')"
-                                key="settings"
-                                @mouseenter="schedulePrefetch('settings.edit')"
-                                @mouseleave="cancelScheduledPrefetch"
-                                @click="navigate('settings.edit')"
-                            >
-                                <template #icon><SettingOutlined /></template>
-                                <span>Pengaturan</span>
+                                <template #icon><component :is="item.icon" /></template>
+                                <span>{{ item.label }}</span>
                             </a-menu-item>
                         </a-menu>
                     </div>
                 </div>
             </a-layout-sider>
 
-            <!-- Mobile Drawer -->
+            <!-- Phone & Tablet Navigation Drawer -->
             <a-drawer
-                v-if="isMobile"
-                v-model:open="mobileDrawerOpen"
+                v-if="!isDesktop"
+                v-model:open="navDrawerOpen"
                 placement="left"
-                :width="260"
+                :width="navDrawerWidth"
                 :closable="false"
                 :body-style="{ padding: 0 }"
             >
-                <div
-                    class="flex h-16 items-center gap-3 border-b px-4"
-                    :class="isDark ? 'border-slate-800' : 'border-slate-200'"
-                >
+                <div class="flex h-full flex-col">
                     <div
-                        class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-lg text-white"
+                        class="flex h-14 shrink-0 items-center justify-between gap-2 border-b px-4 sm:h-16"
+                        :class="isDark ? 'border-slate-800' : 'border-slate-200'"
                     >
-                        <MedicineBoxOutlined />
-                    </div>
-                    <div class="min-w-0">
-                        <div class="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                            Stok Klinik
+                        <div class="flex min-w-0 items-center gap-3">
+                            <div
+                                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-lg text-white"
+                            >
+                                <MedicineBoxOutlined />
+                            </div>
+                            <div class="min-w-0">
+                                <div class="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                    Stok Klinik
+                                </div>
+                                <div class="truncate text-xs text-slate-500 dark:text-slate-400">
+                                    {{ clinicName }}
+                                </div>
+                            </div>
                         </div>
-                        <div class="truncate text-xs text-slate-500 dark:text-slate-400">
-                            {{ clinicName }}
+
+                        <a-button
+                            type="text"
+                            size="small"
+                            aria-label="Tutup menu"
+                            @click="navDrawerOpen = false"
+                        >
+                            <template #icon><CloseOutlined /></template>
+                        </a-button>
+                    </div>
+
+                    <div class="flex-1 overflow-y-auto py-2">
+                        <a-menu
+                            :selected-keys="selectedKeys"
+                            mode="inline"
+                            :theme="isDark ? 'dark' : 'light'"
+                            class="border-r-0!"
+                            style="background: transparent"
+                        >
+                            <a-menu-item
+                                v-for="item in navItems"
+                                :key="item.key"
+                                @click="navigate(item.routeName)"
+                            >
+                                <template #icon><component :is="item.icon" /></template>
+                                <span>{{ item.label }}</span>
+                            </a-menu-item>
+                        </a-menu>
+                    </div>
+
+                    <div
+                        class="shrink-0 border-t p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
+                        :class="isDark ? 'border-slate-800 bg-slate-900/50' : 'border-slate-200 bg-slate-50/70'"
+                    >
+                        <div class="mb-2.5 flex items-center gap-2.5">
+                            <a-avatar
+                                :size="34"
+                                style="background-color: #1677ff; font-weight: 600"
+                                class="shrink-0"
+                            >
+                                {{ userInitials }}
+                            </a-avatar>
+                            <div class="min-w-0 flex-1 leading-tight">
+                                <div class="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+                                    {{ user?.name }}
+                                </div>
+                                <div class="truncate text-xs text-slate-500 dark:text-slate-400">
+                                    {{ user?.job_title || primaryRole }}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <a-button size="small" @click="navigate('profile.edit')">
+                                <template #icon><UserOutlined /></template>
+                                Profil
+                            </a-button>
+                            <a-button size="small" danger @click="handleLogout">
+                                <template #icon><LogoutOutlined /></template>
+                                Keluar
+                            </a-button>
                         </div>
                     </div>
                 </div>
-                <a-menu
-                    :selected-keys="selectedKeys"
-                    mode="inline"
-                    :theme="isDark ? 'dark' : 'light'"
-                    class="mt-2 border-r-0!"
-                    style="background: transparent"
-                >
-                    <a-menu-item
-                        v-if="can('dashboard.view')"
-                        key="dashboard"
-                        @click="navigate('dashboard')"
-                    >
-                        <template #icon><DashboardOutlined /></template>
-                        <span>Dashboard</span>
-                    </a-menu-item>
-
-                    <a-menu-item
-                        v-if="can('patient_visits.view')"
-                        key="visits"
-                        @click="navigate('patient-visits.index')"
-                    >
-                        <template #icon><HeartOutlined /></template>
-                        <span>Kunjungan Pasien</span>
-                    </a-menu-item>
-
-                    <a-menu-item
-                        v-if="can('stocks.view')"
-                        key="stocks"
-                        @click="navigate('inventory.stocks.index')"
-                    >
-                        <template #icon><InboxOutlined /></template>
-                        <span>Stok & Barang</span>
-                    </a-menu-item>
-
-                    <a-menu-item
-                        v-if="can('goods_receipts.view')"
-                        key="restock"
-                        @click="navigate('transactions.goods-receipts.index')"
-                    >
-                        <template #icon><ArrowDownOutlined /></template>
-                        <span>Ambil Stok</span>
-                    </a-menu-item>
-
-                    <a-menu-item
-                        v-if="can('goods_issues.view')"
-                        key="usage"
-                        @click="navigate('transactions.goods-issues.index')"
-                    >
-                        <template #icon><ArrowUpOutlined /></template>
-                        <span>Pemakaian Klinik</span>
-                    </a-menu-item>
-
-                    <a-menu-item
-                        v-if="can('first_aid_kits.view')"
-                        key="p3k"
-                        @click="navigate('first-aid-kits.index')"
-                    >
-                        <template #icon><SafetyCertificateOutlined /></template>
-                        <span>Kotak P3K</span>
-                    </a-menu-item>
-
-                    <a-menu-item
-                        v-if="can('settings.view')"
-                        key="settings"
-                        @click="navigate('settings.edit')"
-                    >
-                        <template #icon><SettingOutlined /></template>
-                        <span>Pengaturan</span>
-                    </a-menu-item>
-                </a-menu>
             </a-drawer>
 
             <!-- Main Content -->
             <a-layout class="min-w-0">
                 <a-layout-header
-                    class="sticky! top-0 z-20 flex h-16! items-center justify-between gap-2 border-b px-4! sm:px-6!"
+                    class="sticky! top-0 z-20 flex h-14! sm:h-16! items-center justify-between gap-2 border-b px-3! sm:px-5! lg:px-6!"
                     :class="isDark ? 'border-slate-800 bg-slate-900!' : 'border-slate-200 bg-white!'"
                 >
-                    <div class="flex min-w-0 items-center gap-2 sm:gap-3">
-                        <a-button type="text" @click="toggleSidebar">
+                    <div class="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+                        <a-button type="text" class="shrink-0" aria-label="Buka atau lipat menu" @click="toggleSidebar">
                             <template #icon>
                                 <MenuOutlined v-if="isMobile" />
-                                <MenuUnfoldOutlined v-else-if="collapsed" />
+                                <MenuUnfoldOutlined v-else-if="isTablet || collapsed" />
                                 <MenuFoldOutlined v-else />
                             </template>
                         </a-button>
 
                         <button
                             type="button"
-                            class="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition"
+                            class="flex min-w-0 flex-1 max-w-[200px] sm:max-w-xs md:max-w-sm lg:w-auto lg:flex-none cursor-pointer items-center gap-2 rounded-lg border px-2.5 sm:px-3 py-1.5 text-xs transition"
                             :class="
                                 isDark
                                     ? 'border-slate-700 bg-slate-800 text-slate-300 hover:border-slate-600'
@@ -521,10 +511,12 @@ function handleLogout(): void {
                             "
                             @click="searchOpen = true"
                         >
-                            <SearchOutlined />
-                            <span class="hidden sm:inline">Cari obat, barang, atau kotak P3K...</span>
+                            <SearchOutlined class="shrink-0" />
+                            <span class="truncate sm:hidden">Cari...</span>
+                            <span class="hidden truncate sm:inline lg:hidden">Cari obat, barang, atau P3K...</span>
+                            <span class="hidden lg:inline">Cari obat, barang, atau kotak P3K...</span>
                             <kbd
-                                class="hidden rounded border px-1.5 py-0.5 font-mono text-[10px] md:inline"
+                                class="hidden rounded border px-1.5 py-0.5 font-mono text-[10px] lg:inline"
                                 :class="
                                     isDark
                                         ? 'border-slate-600 bg-slate-900 text-slate-400'
@@ -536,9 +528,9 @@ function handleLogout(): void {
                         </button>
                     </div>
 
-                    <div class="flex shrink-0 items-center gap-2 sm:gap-3">
+                    <div class="flex shrink-0 items-center gap-1.5 sm:gap-3">
                         <a-tooltip :title="isDark ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Gelap'">
-                            <a-switch :checked="isDark" @change="toggleTheme">
+                            <a-switch :checked="isDark" :size="isPhone ? 'small' : 'default'" @change="toggleTheme">
                                 <template #checkedChildren><BulbOutlined /></template>
                                 <template #unCheckedChildren><BulbOutlined /></template>
                             </a-switch>
@@ -547,19 +539,20 @@ function handleLogout(): void {
                         <a-dropdown trigger="click" placement="bottomRight">
                             <button
                                 type="button"
-                                class="flex cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left transition hover:bg-slate-100 dark:hover:bg-slate-800"
+                                class="flex cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-1.5 py-1 text-left transition hover:bg-slate-100 sm:px-2 sm:py-1.5 dark:hover:bg-slate-800"
                             >
                                 <a-avatar
-                                    :size="34"
+                                    :size="isPhone ? 30 : 34"
                                     style="background-color: #1677ff; font-weight: 600"
+                                    class="shrink-0"
                                 >
                                     {{ userInitials }}
                                 </a-avatar>
-                                <div class="hidden leading-tight sm:block">
-                                    <div class="text-sm font-medium text-slate-900 dark:text-slate-100">
+                                <div class="hidden max-w-[140px] leading-tight sm:block lg:max-w-[180px]">
+                                    <div class="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
                                         {{ user?.name }}
                                     </div>
-                                    <div class="text-xs text-slate-500 dark:text-slate-400">
+                                    <div class="truncate text-xs text-slate-500 dark:text-slate-400">
                                         {{ user?.job_title || primaryRole }}
                                     </div>
                                 </div>
@@ -581,8 +574,8 @@ function handleLogout(): void {
                     </div>
                 </a-layout-header>
 
-                <a-layout-content class="p-4 sm:p-6">
-                    <div class="mx-auto max-w-7xl">
+                <a-layout-content class="p-3 sm:p-4 md:p-5 lg:p-6 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                    <div class="mx-auto w-full min-w-0 max-w-7xl">
                         <slot />
                     </div>
                 </a-layout-content>

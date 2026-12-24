@@ -17,6 +17,7 @@ import PageHeader from '@/Components/PageHeader.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import ExportMenuButton from '@/Components/ExportMenuButton.vue';
 import ActionIconButton from '@/Components/ActionIconButton.vue';
+import { useBreakpoint } from '@/Composables/useBreakpoint';
 import { usePermissions } from '@/Composables/usePermissions';
 import type {
     DocumentStatusValue,
@@ -42,6 +43,7 @@ const props = defineProps<{
 }>();
 
 const { can } = usePermissions();
+const { isMobile, drawerWidth } = useBreakpoint();
 
 const sourceOptions = [
     { label: 'Gudang Umum', value: 'Gudang Umum' },
@@ -376,7 +378,7 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
                     </a-tag>
                 </div>
             </div>
-            <a-space class="shrink-0">
+            <div class="flex shrink-0 flex-wrap gap-2">
                 <a-button @click="copyLowStockList">
                     <template #icon><CopyOutlined /></template>
                     Salin Daftar
@@ -384,7 +386,7 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
                 <a-button v-if="can('goods_receipts.create')" type="primary" @click="openCreate(true)">
                     Masukkan ke Form
                 </a-button>
-            </a-space>
+            </div>
         </div>
     </a-card>
 
@@ -412,10 +414,12 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
                 @change="applyFilters(1)"
             />
 
-            <a-button type="primary" ghost @click="applyFilters(1)">Cari</a-button>
-            <a-button @click="resetFilters">
-                <template #icon><ReloadOutlined /></template>
-            </a-button>
+            <div class="flex w-full items-center gap-2 sm:w-auto">
+                <a-button type="primary" ghost @click="applyFilters(1)">Cari</a-button>
+                <a-button @click="resetFilters">
+                    <template #icon><ReloadOutlined /></template>
+                </a-button>
+            </div>
         </div>
 
         <a-table
@@ -423,6 +427,7 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
             :columns="columns"
             :data-source="props.receipts.data"
             row-key="id"
+            :size="isMobile ? 'small' : 'middle'"
             :scroll="{ x: 820 }"
             :pagination="{
                 current: props.receipts.current_page,
@@ -474,7 +479,7 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
     <a-drawer
         v-model:open="drawerOpen"
         :title="editing ? `Ubah Catatan (${editing.receipt_number})` : 'Catat Ambil Stok'"
-        :width="640"
+        :width="drawerWidth(640)"
         :destroy-on-close="false"
     >
         <a-form layout="vertical">
@@ -543,7 +548,7 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
                                 />
                             </a-form-item>
 
-                            <a-row :gutter="10">
+                            <a-row :gutter="[10, 10]">
                                 <a-col :xs="10" :sm="getItemMeta(line.item_id)?.track_expiry ? 7 : 10">
                                     <a-form-item
                                         label="Jumlah"
@@ -624,7 +629,7 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
     </a-drawer>
 
     <!-- Detail Drawer with Edit & Delete -->
-    <a-drawer v-model:open="detailDrawerOpen" title="Detail Ambil Stok" :width="520">
+    <a-drawer v-model:open="detailDrawerOpen" title="Detail Ambil Stok" :width="drawerWidth(520)">
         <template v-if="selected">
             <a-descriptions :column="1" bordered size="small" class="mb-4">
                 <a-descriptions-item label="No. Catatan">{{ selected.receipt_number }}</a-descriptions-item>
@@ -648,6 +653,7 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
                 :pagination="false"
                 row-key="id"
                 size="small"
+                :scroll="{ x: 420 }"
                 :columns="[
                     { title: 'Barang', dataIndex: 'item_name', key: 'item_name' },
                     { title: 'Jumlah', key: 'qty', width: 120 },
@@ -669,7 +675,7 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
         </template>
 
         <template v-if="selected" #footer>
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
                 <a-popconfirm
                     v-if="canDeleteRecord(selected)"
                     title="Hapus catatan ini? Stok yang sebelumnya masuk akan otomatis dikurangi kembali."
