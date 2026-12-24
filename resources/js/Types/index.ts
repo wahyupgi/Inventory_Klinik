@@ -70,6 +70,10 @@ export interface PatientVisitItemRecord {
     item_id: number;
     item_name: string;
     base_unit_code: string;
+    input_unit_id: number | null;
+    input_unit_code: string;
+    input_qty: number;
+    conversion_factor: number;
     qty: number;
     dosage_notes: string | null;
 }
@@ -113,6 +117,44 @@ export interface DashboardFirstAidKitSummary {
     needs_refill: boolean;
     shortage_count: number;
     items_count: number;
+}
+
+export interface DashboardCharts {
+    visitTrend: {
+        labels: string[];
+        total: number[];
+        with_medicine: number[];
+    };
+    stockFlow: {
+        labels: string[];
+        stock_in: number[];
+        stock_out: number[];
+    };
+    topMedicines: Array<{
+        name: string;
+        unit: string;
+        qty: number;
+    }>;
+    visitsByDepartment: {
+        labels: string[];
+        counts: number[];
+    };
+    stockHealth: {
+        safe: number;
+        low: number;
+        out: number;
+    };
+}
+
+export interface DashboardRecentVisit {
+    id: number;
+    visit_number: string;
+    visit_date: string | null;
+    employee_name: string;
+    department: string | null;
+    complaint: string;
+    medicines_summary: string;
+    handler_name: string;
 }
 
 export interface SimpleCategorySettingItem {
@@ -522,6 +564,7 @@ export interface StockOverviewRecord {
     category_name: string | null;
     base_unit_id?: number;
     base_unit_code: string | null;
+    unit_conversions?: ItemUnitConversionRecord[];
     description?: string | null;
     is_active?: boolean;
     track_batch: boolean;

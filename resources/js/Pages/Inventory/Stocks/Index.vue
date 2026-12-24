@@ -78,7 +78,50 @@ const itemForm = reactive({
     min_stock: 5,
     track_expiry: true,
     description: '',
+    unit_conversions: [] as Array<{ from_unit_id: number | undefined; conversion_factor: number }>,
 });
+
+const selectedBaseUnitCode = computed(
+    () => props.units.find((u) => u.id === itemForm.base_unit_id)?.code ?? 'satuan dasar'
+);
+
+watch(
+    () => itemForm.base_unit_id,
+    (next) => {
+        if (next) {
+            itemForm.unit_conversions = itemForm.unit_conversions.filter(
+                (row) => row.from_unit_id !== next
+            );
+        }
+    }
+);
+
+function addConversionRow(): void {
+    itemForm.unit_conversions.push({
+        from_unit_id: undefined,
+        conversion_factor: 10,
+    });
+}
+
+function removeConversionRow(index: number): void {
+    itemForm.unit_conversions.splice(index, 1);
+}
+
+function getAvailableConversionUnits(currentIndex: number): Array<{ label: string; value: number }> {
+    const usedIds = new Set<number>();
+    if (itemForm.base_unit_id) {
+        usedIds.add(itemForm.base_unit_id);
+    }
+    itemForm.unit_conversions.forEach((row, idx) => {
+        if (idx !== currentIndex && row.from_unit_id !== undefined) {
+            usedIds.add(row.from_unit_id);
+        }
+    });
+
+    return props.units
+        .filter((u) => !usedIds.has(u.id))
+        .map((u) => ({ label: `${u.name} (${u.code})`, value: u.id }));
+}
 
 watch(
     () => props.tab,
@@ -246,6 +289,7 @@ function openCreateItem(): void {
     itemForm.min_stock = 5;
     itemForm.track_expiry = true;
     itemForm.description = '';
+    itemForm.unit_conversions = [];
     itemModalOpen.value = true;
 }
 
@@ -270,6 +314,10 @@ function openEditItem(record: StockOverviewRecord): void {
     itemForm.min_stock = record.min_stock;
     itemForm.track_expiry = record.track_expiry;
     itemForm.description = record.description ?? '';
+    itemForm.unit_conversions = (record.unit_conversions ?? []).map((c) => ({
+        from_unit_id: c.from_unit_id ?? undefined,
+        conversion_factor: c.conversion_factor,
+    }));
     itemModalOpen.value = true;
 }
 
@@ -286,6 +334,12 @@ function submitItem(): void {
         min_stock: itemForm.min_stock,
         track_expiry: itemForm.track_expiry,
         description: itemForm.description || null,
+        unit_conversions: itemForm.unit_conversions
+            .filter((row) => row.from_unit_id !== undefined && row.conversion_factor > 0)
+            .map((row) => ({
+                from_unit_id: row.from_unit_id,
+                conversion_factor: row.conversion_factor,
+            })),
     };
 
     const options = {
@@ -734,6 +788,22 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                 <a-descriptions-item label="Lacak Kadaluarsa">
                     {{ selectedItem.track_expiry ? 'Ya' : 'Tidak' }}
                 </a-descriptions-item>
+                <a-descriptions-item label="Konversi Satuan">
+                    <div
+                        v-if="selectedItem.unit_conversions && selectedItem.unit_conversions.length > 0"
+                        class="flex flex-wrap gap-1.5"
+                    >
+                        <a-tag
+                            v-for="(c, idx) in selectedItem.unit_conversions"
+                            :key="c.id ?? idx"
+                            color="blue"
+                            class="m-0 text-xs"
+                        >
+                            1 {{ c.from_unit_code }} = {{ formatQty(c.conversion_factor) }} {{ selectedItem.base_unit_code }}
+                        </a-tag>
+                    </div>
+                    <span v-else class="text-xs text-slate-400">Hanya {{ selectedItem.base_unit_code || '-' }}</span>
+                </a-descriptions-item>
                 <a-descriptions-item label="Catatan">{{ selectedItem.description || '-' }}</a-descriptions-item>
             </a-descriptions>
 
@@ -796,6 +866,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
     <a-modal
         v-model:open="itemModalOpen"
         :title="editingItem ? 'Ubah Data Barang' : 'Tambah Obat / Barang Baru'"
+        :width="560"
         :confirm-loading="savingItem"
         ok-text="Simpan"
         cancel-text="Batal"
@@ -828,13 +899,16 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                 </a-col>
                 <a-col :span="12">
                     <a-form-item
-                        label="Satuan"
+                        label="Satuan Dasar (Terkecil)"
                         required
+                        extra="Satuan terkecil untuk stok & pemakaian"
                         :validate-status="itemErrors.base_unit_id ? 'error' : ''"
                         :help="itemErrors.base_unit_id"
                     >
                         <a-select
                             v-model:value="itemForm.base_unit_id"
+                            show-search
+                            option-filter-prop="label"
                             placeholder="Pilih satuan"
                             :options="props.units.map((u) => ({ label: `${u.name} (${u.code})`, value: u.id }))"
                         />
@@ -865,6 +939,74 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                     </a-form-item>
                 </a-col>
             </a-row>
+
+            <div class="mb-4 rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/40">
+                <div class="mb-2 flex items-start justify-between gap-2">
+                    <div>
+                        <div class="text-sm font-medium text-slate-800 dark:text-slate-100">
+                            Konversi Satuan / Kemasan Lain (Opsional)
+                        </div>
+                        <div class="text-xs text-slate-500">
+                            Contoh: 1 STRIP = 10 TAB, 1 BOX = 100 TAB
+                        </div>
+                    </div>
+                    <a-button size="small" type="dashed" @click="addConversionRow">
+                        <template #icon><PlusOutlined /></template>
+                        Tambah Satuan
+                    </a-button>
+                </div>
+
+                <div v-if="itemForm.unit_conversions.length > 0" class="flex flex-col gap-2">
+                    <div
+                        v-for="(row, idx) in itemForm.unit_conversions"
+                        :key="idx"
+                        class="flex flex-wrap items-center gap-2 rounded-md border border-slate-200/80 bg-white px-2.5 py-2 dark:border-slate-700 dark:bg-slate-900/60"
+                    >
+                        <span class="text-xs font-semibold text-slate-500">1</span>
+                        <a-select
+                            v-model:value="row.from_unit_id"
+                            show-search
+                            option-filter-prop="label"
+                            placeholder="Pilih satuan..."
+                            class="min-w-[140px] flex-1"
+                            size="small"
+                            :options="getAvailableConversionUnits(idx)"
+                        />
+                        <span class="text-xs font-semibold text-slate-500">=</span>
+                        <a-input-number
+                            v-model:value="row.conversion_factor"
+                            :min="0.01"
+                            size="small"
+                            class="w-24"
+                        />
+                        <span class="min-w-[42px] text-xs font-medium text-slate-600 dark:text-slate-300">
+                            {{ selectedBaseUnitCode }}
+                        </span>
+                        <ActionIconButton
+                            tone="danger"
+                            title="Hapus Konversi"
+                            @click="removeConversionRow(idx)"
+                        >
+                            <DeleteOutlined />
+                        </ActionIconButton>
+                    </div>
+                    <div
+                        v-if="
+                            Object.keys(itemErrors).some((k) => k.startsWith('unit_conversions'))
+                        "
+                        class="text-xs text-rose-600"
+                    >
+                        {{
+                            itemErrors[
+                                Object.keys(itemErrors).find((k) => k.startsWith('unit_conversions'))!
+                            ]
+                        }}
+                    </div>
+                </div>
+                <div v-else class="text-xs text-slate-400">
+                    Belum ada satuan kemasan lain. Perawat tetap bisa memakai satuan dasar ({{ selectedBaseUnitCode }}).
+                </div>
+            </div>
 
             <a-form-item label="Catatan (Opsional)">
                 <a-textarea v-model:value="itemForm.description" :rows="2" placeholder="Keterangan singkat barang..." />

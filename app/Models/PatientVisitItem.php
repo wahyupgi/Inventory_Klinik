@@ -10,6 +10,9 @@ class PatientVisitItem extends Model
     protected $fillable = [
         'patient_visit_id',
         'item_id',
+        'input_unit_id',
+        'input_qty',
+        'conversion_factor',
         'qty',
         'dosage_notes',
     ];
@@ -17,6 +20,8 @@ class PatientVisitItem extends Model
     protected function casts(): array
     {
         return [
+            'input_qty' => 'decimal:4',
+            'conversion_factor' => 'decimal:4',
             'qty' => 'decimal:4',
         ];
     }
@@ -29,5 +34,10 @@ class PatientVisitItem extends Model
     public function item(): BelongsTo
     {
         return $this->belongsTo(Item::class);
+    }
+
+    public function inputUnit(): BelongsTo
+    {
+        return $this->belongsTo(Unit::class, 'input_unit_id');
     }
 }

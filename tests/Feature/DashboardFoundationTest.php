@@ -11,6 +11,8 @@ use App\Models\Supplier;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Services\Clinic\PatientVisitService;
+use App\Services\Inventory\GoodsReceiptService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -95,6 +97,76 @@ class DashboardFoundationTest extends TestCase
                 ->where('metrics.low_stock_items', 1)
                 ->where('metrics.near_expiry_batches', 1)
                 ->where('metrics.expired_batches', 1)
+                ->where('range', '14d')
+                ->has('lastUpdatedAt')
+                ->has('charts.visitTrend.labels', 14)
+                ->has('charts.stockFlow.labels', 14)
+                ->where('charts.stockHealth.low', 1)
+            );
+    }
+
+    public function test_dashboard_charts_aggregate_visits_and_medicine_usage_across_ranges(): void
+    {
+        $nurse = User::factory()->create();
+        $nurse->assignRole('perawat');
+
+        $category = ItemCategory::query()->where('code', 'CAT-OBAT')->firstOrFail();
+        $unit = Unit::query()->where('code', 'TAB')->firstOrFail();
+
+        $medicine = Item::query()->create([
+            'sku' => 'OBT-DASH',
+            'name' => 'Paracetamol 500mg',
+            'category_id' => $category->id,
+            'base_unit_id' => $unit->id,
+            'item_type' => 'medicine',
+            'track_batch' => true,
+            'track_expiry' => true,
+            'min_stock' => 5,
+        ]);
+
+        $receiptService = app(GoodsReceiptService::class);
+        $draft = $receiptService->createDraft([
+            'receipt_date' => today()->toDateString(),
+            'source_name' => 'Gudang Umum',
+            'items' => [
+                [
+                    'item_id' => $medicine->id,
+                    'input_qty' => 30,
+                    'expiry_date' => today()->addDays(90)->toDateString(),
+                ],
+            ],
+        ], null, $nurse);
+        $receiptService->post($draft, $nurse);
+
+        $visitService = app(PatientVisitService::class);
+        $visitService->createVisit([
+            'visit_date' => today()->toDateString(),
+            'employee_name' => 'Rina Kartika',
+            'department' => 'Produksi',
+            'complaint' => 'Pusing dan demam',
+            'items' => [
+                ['item_id' => $medicine->id, 'qty' => 4, 'dosage_notes' => '3x1'],
+            ],
+        ], $nurse);
+
+        $this->actingAs($nurse)
+            ->get('/dashboard?range=7d')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Dashboard/Index')
+                ->where('range', '7d')
+                ->where('metrics.visits_today', 1)
+                ->has('charts.visitTrend.labels', 7)
+                ->where('charts.visitTrend.total.6', 1)
+                ->where('charts.visitTrend.with_medicine.6', 1)
+                ->where('charts.stockFlow.stock_in.6', 30)
+                ->where('charts.stockFlow.stock_out.6', 4)
+                ->where('charts.topMedicines.0.name', 'Paracetamol 500mg')
+                ->where('charts.topMedicines.0.qty', 4)
+                ->where('charts.visitsByDepartment.labels.0', 'Produksi')
+                ->where('charts.visitsByDepartment.counts.0', 1)
+                ->where('charts.stockHealth.safe', 1)
+                ->has('recentVisits', 1)
             );
     }
 

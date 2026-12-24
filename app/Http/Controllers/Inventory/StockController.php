@@ -102,6 +102,7 @@ class StockController extends Controller
             ->with([
                 'category:id,code,name,item_type',
                 'baseUnit:id,code,name,allow_decimal',
+                'unitConversions' => fn ($q) => $q->where('is_active', true)->with('fromUnit:id,code,name'),
                 'batches' => function ($q) use ($warehouseId): void {
                     $q->where('warehouse_id', $warehouseId ?? 0)
                         ->where('qty_remaining', '>', 0)
@@ -193,6 +194,16 @@ class StockController extends Controller
                     'category_name' => $item->category?->name,
                     'base_unit_id' => $item->base_unit_id,
                     'base_unit_code' => $item->baseUnit?->code,
+                    'unit_conversions' => $item->unitConversions
+                        ->map(fn ($conversion): array => [
+                            'id' => $conversion->id,
+                            'from_unit_id' => $conversion->from_unit_id,
+                            'from_unit_code' => $conversion->fromUnit?->code,
+                            'from_unit_name' => $conversion->fromUnit?->name,
+                            'conversion_factor' => (float) $conversion->conversion_factor,
+                        ])
+                        ->values()
+                        ->all(),
                     'description' => $item->description,
                     'is_active' => $item->is_active,
                     'track_batch' => $item->track_batch,

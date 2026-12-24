@@ -43,6 +43,7 @@ class PatientVisitController extends Controller
                 'goodsIssue:id,issue_number',
                 'items.item:id,sku,name,base_unit_id',
                 'items.item.baseUnit:id,code',
+                'items.inputUnit:id,code',
             ]);
 
         if ($search !== '') {
@@ -91,6 +92,10 @@ class PatientVisitController extends Controller
                     'item_id' => $line->item_id,
                     'item_name' => $line->item?->name ?? 'Barang',
                     'base_unit_code' => $line->item?->baseUnit?->code ?? '',
+                    'input_unit_id' => $line->input_unit_id ?? $line->item?->base_unit_id,
+                    'input_unit_code' => $line->inputUnit?->code ?? $line->item?->baseUnit?->code ?? '',
+                    'input_qty' => (float) ($line->input_qty ?? $line->qty),
+                    'conversion_factor' => (float) ($line->conversion_factor ?? 1),
                     'qty' => (float) $line->qty,
                     'dosage_notes' => $line->dosage_notes,
                 ])->values()->all(),
@@ -146,7 +151,10 @@ class PatientVisitController extends Controller
 
         $availableItems = Item::query()
             ->active()
-            ->with('baseUnit:id,code,name')
+            ->with([
+                'baseUnit:id,code,name,allow_decimal',
+                'unitConversions' => fn ($q) => $q->where('is_active', true)->with('fromUnit:id,code,name,allow_decimal'),
+            ])
             ->orderBy('name')
             ->get()
             ->map(fn (Item $item) => [
@@ -155,6 +163,22 @@ class PatientVisitController extends Controller
                 'base_unit_id' => $item->base_unit_id,
                 'base_unit_code' => $item->baseUnit?->code ?? '',
                 'available_stock' => (float) ($usableStockByItem->get($item->id) ?? 0),
+                'units' => collect([
+                    $item->baseUnit ? [
+                        'id' => $item->baseUnit->id,
+                        'code' => $item->baseUnit->code,
+                        'name' => $item->baseUnit->name,
+                        'allow_decimal' => (bool) $item->baseUnit->allow_decimal,
+                        'conversion_factor' => 1.0,
+                    ] : null,
+                    ...$item->unitConversions->map(fn ($c) => $c->fromUnit ? [
+                        'id' => $c->fromUnit->id,
+                        'code' => $c->fromUnit->code,
+                        'name' => $c->fromUnit->name,
+                        'allow_decimal' => (bool) $c->fromUnit->allow_decimal,
+                        'conversion_factor' => (float) $c->conversion_factor,
+                    ] : null)->all(),
+                ])->filter()->unique('id')->values()->all(),
             ])
             ->all();
 

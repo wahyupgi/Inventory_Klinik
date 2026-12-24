@@ -422,6 +422,7 @@ class ClinicReportBuilder
                 'creator:id,name',
                 'items.item:id,name,base_unit_id',
                 'items.item.baseUnit:id,code',
+                'items.inputUnit:id,code',
             ]);
 
         if ($search !== '') {
@@ -524,6 +525,7 @@ class ClinicReportBuilder
                 'firstAidKit:id,name',
                 'items.item:id,name,base_unit_id',
                 'items.item.baseUnit:id,code',
+                'items.inputUnit:id,code',
             ]);
 
         if ($search !== '') {
@@ -820,6 +822,7 @@ class ClinicReportBuilder
                 'handler:id,name',
                 'items.item:id,name,base_unit_id',
                 'items.item.baseUnit:id,code',
+                'items.inputUnit:id,code',
             ]);
 
         if ($search !== '') {
@@ -856,7 +859,9 @@ class ClinicReportBuilder
 
             $medicineText = $v->items->isNotEmpty()
                 ? $v->items->map(function ($line): string {
-                    $base = ($line->item?->name ?? 'Barang').' ('.$this->formatNumber((float) $line->qty).' '.($line->item?->baseUnit?->code ?? '').')';
+                    $displayQty = $line->input_qty !== null ? (float) $line->input_qty : (float) $line->qty;
+                    $displayUnit = $line->inputUnit?->code ?? $line->item?->baseUnit?->code ?? '';
+                    $base = ($line->item?->name ?? 'Barang').' ('.$this->formatNumber($displayQty).' '.$displayUnit.')';
 
                     return $line->dosage_notes ? "{$base} - {$line->dosage_notes}" : $base;
                 })->implode('; ')

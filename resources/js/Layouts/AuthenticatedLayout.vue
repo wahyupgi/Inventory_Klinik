@@ -42,21 +42,46 @@ const primaryRole = computed(() => {
     return role.charAt(0).toUpperCase() + role.slice(1);
 });
 
+function resolveKeyFromComponent(component: string | undefined): string | null {
+    if (!component) return null;
+    if (component.startsWith('Dashboard/')) return 'dashboard';
+    if (component.startsWith('Clinic/PatientVisits/')) return 'visits';
+    if (component.startsWith('Inventory/') || component.startsWith('Master/')) return 'stocks';
+    if (component.startsWith('Transactions/GoodsReceipts/')) return 'restock';
+    if (component.startsWith('Transactions/GoodsIssues/')) return 'usage';
+    if (component.startsWith('FirstAid/')) return 'p3k';
+    if (component.startsWith('Settings/')) return 'settings';
+    if (component.startsWith('Profile/')) return 'profile';
+    return null;
+}
+
+function resolveKeyFromPath(rawUrl: string): string {
+    const clean = rawUrl.split('?')[0].split('#')[0];
+    if (clean.includes('/kunjungan-pasien')) return 'visits';
+    if (clean.includes('/inventory/') || clean.includes('/master/')) return 'stocks';
+    if (clean.includes('/transactions/goods-receipts')) return 'restock';
+    if (clean.includes('/transactions/goods-issues')) return 'usage';
+    if (clean.includes('/kotak-p3k')) return 'p3k';
+    if (clean.includes('/settings')) return 'settings';
+    if (clean.includes('/profile')) return 'profile';
+    return 'dashboard';
+}
+
 const pendingKey = ref<string | null>(null);
 
-const routeBasedKey = computed<string>(() => {
-    const url = page.url.split('?')[0];
-    if (url.startsWith('/kunjungan-pasien')) return 'visits';
-    if (url.startsWith('/inventory/') || url.startsWith('/master/')) return 'stocks';
-    if (url.startsWith('/transactions/goods-receipts')) return 'restock';
-    if (url.startsWith('/transactions/goods-issues')) return 'usage';
-    if (url.startsWith('/kotak-p3k')) return 'p3k';
-    if (url.startsWith('/settings')) return 'settings';
-    if (url.startsWith('/profile')) return 'profile';
-    return 'dashboard';
-});
+const routeBasedKey = computed<string>(
+    () => resolveKeyFromComponent(page.component) ?? resolveKeyFromPath(page.url)
+);
 
-const selectedKeys = computed<string[]>(() => [pendingKey.value ?? routeBasedKey.value]);
+const selectedKeys = ref<string[]>([routeBasedKey.value]);
+
+watch(
+    [pendingKey, routeBasedKey],
+    ([pending, resolved]) => {
+        selectedKeys.value = [pending ?? resolved];
+    },
+    { immediate: true }
+);
 
 const userInitials = computed(() => {
     const name = user.value?.name?.trim() || 'P';
@@ -81,6 +106,8 @@ function handleKeydown(event: KeyboardEvent): void {
     }
 }
 
+let removeStartListener: (() => void) | null = null;
+let removeNavigateListener: (() => void) | null = null;
 let removeFinishListener: (() => void) | null = null;
 let hoverPrefetchTimer: ReturnType<typeof setTimeout> | null = null;
 let warmupTimer: ReturnType<typeof setTimeout> | null = null;
@@ -157,6 +184,19 @@ onMounted(() => {
     handleResize();
     window.addEventListener('resize', handleResize);
     window.addEventListener('keydown', handleKeydown);
+    removeStartListener = router.on('start', (event) => {
+        const visit = event.detail.visit;
+        if (visit.prefetch) return;
+        if (visit.method && visit.method.toLowerCase() !== 'get') return;
+        if (Array.isArray(visit.only) && visit.only.length > 0) return;
+
+        const targetPath = visit.url instanceof URL ? visit.url.pathname : String(visit.url);
+        pendingKey.value = resolveKeyFromPath(targetPath);
+    });
+    removeNavigateListener = router.on('navigate', () => {
+        pendingKey.value = null;
+        selectedKeys.value = [routeBasedKey.value];
+    });
     removeFinishListener = router.on('finish', (event) => {
         if (!event.detail.visit.prefetch) {
             pendingKey.value = null;
@@ -174,6 +214,12 @@ onUnmounted(() => {
     cancelScheduledPrefetch();
     window.removeEventListener('resize', handleResize);
     window.removeEventListener('keydown', handleKeydown);
+    if (removeStartListener) {
+        removeStartListener();
+    }
+    if (removeNavigateListener) {
+        removeNavigateListener();
+    }
     if (removeFinishListener) {
         removeFinishListener();
     }

@@ -244,4 +244,132 @@ class PatientVisitTest extends TestCase
         $this->assertStringContainsString('Dewi Lestari', $csvContent);
         $this->assertStringContainsString('Asam lambung kambuh', $csvContent);
     }
+
+    public function test_supports_unit_conversions_across_item_receipt_visit_and_export(): void
+    {
+        $obatCat = ItemCategory::query()->where('code', 'CAT-OBAT')->firstOrFail();
+        $strip = Unit::query()->where('code', 'STRIP')->firstOrFail();
+        $box = Unit::query()->where('code', 'BOX')->firstOrFail();
+
+        // 1. Create medicine with 1 STRIP = 10 TAB and 1 BOX = 100 TAB
+        $this->actingAs($this->nurse)
+            ->post(route('master.items.store'), [
+                'name' => 'Amoxicillin 500mg',
+                'category_id' => $obatCat->id,
+                'base_unit_id' => $this->tab->id,
+                'item_type' => 'medicine',
+                'min_stock' => 20,
+                'track_expiry' => true,
+                'unit_conversions' => [
+                    ['from_unit_id' => $strip->id, 'conversion_factor' => 10],
+                    ['from_unit_id' => $box->id, 'conversion_factor' => 100],
+                ],
+            ])
+            ->assertSessionHas('success');
+
+        $amox = Item::query()->where('name', 'Amoxicillin 500mg')->firstOrFail();
+
+        // Verify stocks & patient-visits Inertia pages expose the unit conversions
+        $this->actingAs($this->nurse)
+            ->get(route('inventory.stocks.index', ['search' => 'Amoxicillin']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('stocks.data.0.unit_conversions', 2)
+            );
+
+        $this->actingAs($this->nurse)
+            ->get(route('patient-visits.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('availableItems')
+                ->where('availableItems', function ($items) use ($amox, $strip, $box): bool {
+                    $found = collect($items)->firstWhere('id', $amox->id);
+                    if (! $found) {
+                        return false;
+                    }
+                    $unitIds = collect($found['units'])->pluck('id')->all();
+
+                    return in_array($this->tab->id, $unitIds, true)
+                        && in_array($strip->id, $unitIds, true)
+                        && in_array($box->id, $unitIds, true);
+                })
+            );
+
+        // 2. Receive 1 BOX via goods-receipts -> adds 100 TAB
+        $this->actingAs($this->nurse)
+            ->post(route('transactions.goods-receipts.store'), [
+                'receipt_date' => today()->toDateString(),
+                'source_name' => 'Gudang Umum',
+                'post_now' => true,
+                'items' => [
+                    [
+                        'item_id' => $amox->id,
+                        'input_unit_id' => $box->id,
+                        'input_qty' => 1,
+                        'expiry_date' => today()->addDays(120)->toDateString(),
+                    ],
+                ],
+            ])
+            ->assertSessionHas('success');
+
+        $this->assertSame(100.0, (float) ItemBatch::query()->where('item_id', $amox->id)->sum('qty_remaining'));
+
+        // 3. Record patient visit giving 1 STRIP -> deducts 10 TAB (90 TAB remaining)
+        $this->actingAs($this->nurse)
+            ->post(route('patient-visits.store'), [
+                'visit_date' => today()->toDateString(),
+                'employee_name' => 'Rina Kartika',
+                'department' => 'Produksi',
+                'complaint' => 'Radang tenggorokan',
+                'items' => [
+                    [
+                        'item_id' => $amox->id,
+                        'input_unit_id' => $strip->id,
+                        'qty' => 1,
+                        'dosage_notes' => '3x1 habiskan',
+                    ],
+                ],
+            ])
+            ->assertSessionHas('success');
+
+        $visit = PatientVisit::query()->with('items')->where('employee_name', 'Rina Kartika')->firstOrFail();
+        $line = $visit->items->firstOrFail();
+
+        $this->assertSame($strip->id, (int) $line->input_unit_id);
+        $this->assertSame(1.0, (float) $line->input_qty);
+        $this->assertSame(10.0, (float) $line->conversion_factor);
+        $this->assertSame(10.0, (float) $line->qty);
+        $this->assertSame(90.0, (float) ItemBatch::query()->where('item_id', $amox->id)->sum('qty_remaining'));
+
+        // CSV export shows "1 STRIP"
+        $csv = $this->actingAs($this->nurse)->get('/exports/patient_visits?format=csv');
+        $csv->assertOk();
+        $csvContent = $csv->streamedContent();
+        $this->assertStringContainsString('Amoxicillin 500mg (1 STRIP)', $csvContent);
+
+        // 4. Edit visit from 1 STRIP (10 TAB) to 3 TAB -> restores 7 TAB (97 TAB remaining)
+        $this->actingAs($this->nurse)
+            ->put(route('patient-visits.update', $visit->id), [
+                'visit_date' => today()->toDateString(),
+                'employee_name' => 'Rina Kartika',
+                'department' => 'Produksi',
+                'complaint' => 'Radang tenggorokan',
+                'items' => [
+                    [
+                        'item_id' => $amox->id,
+                        'input_unit_id' => $this->tab->id,
+                        'qty' => 3,
+                        'dosage_notes' => '3x1',
+                    ],
+                ],
+            ])
+            ->assertSessionHas('success');
+
+        $updatedLine = $visit->fresh()->items()->firstOrFail();
+        $this->assertSame($this->tab->id, (int) $updatedLine->input_unit_id);
+        $this->assertSame(3.0, (float) $updatedLine->input_qty);
+        $this->assertSame(1.0, (float) $updatedLine->conversion_factor);
+        $this->assertSame(3.0, (float) $updatedLine->qty);
+        $this->assertSame(97.0, (float) ItemBatch::query()->where('item_id', $amox->id)->sum('qty_remaining'));
+    }
 }

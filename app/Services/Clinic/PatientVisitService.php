@@ -4,20 +4,25 @@ namespace App\Services\Clinic;
 
 use App\Enums\IssueType;
 use App\Models\GoodsIssue;
+use App\Models\Item;
 use App\Models\PatientVisit;
 use App\Models\PatientVisitItem;
+use App\Models\Unit;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use App\Services\Inventory\GoodsIssueService;
+use App\Services\Inventory\UnitConversionService;
 use App\Services\Numbering\DocumentNumberGenerator;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class PatientVisitService
 {
     public function __construct(
         private readonly DocumentNumberGenerator $numberGenerator,
         private readonly GoodsIssueService $goodsIssueService,
+        private readonly UnitConversionService $unitConversionService,
         private readonly AuditLogger $auditLogger,
     ) {}
 
@@ -34,7 +39,7 @@ class PatientVisitService
             $department = $this->nullableTrim($data['department'] ?? null);
             $complaint = trim((string) $data['complaint']);
             $treatmentNotes = $this->nullableTrim($data['treatment_notes'] ?? null);
-            $items = $this->filterPositiveItems($data['items'] ?? []);
+            $items = $this->prepareVisitItems($this->filterPositiveItems($data['items'] ?? []));
 
             $goodsIssueId = null;
             if ($items !== []) {
@@ -65,9 +70,12 @@ class PatientVisitService
             foreach ($items as $line) {
                 PatientVisitItem::query()->create([
                     'patient_visit_id' => $visit->id,
-                    'item_id' => (int) $line['item_id'],
-                    'qty' => number_format((float) $line['qty'], 4, '.', ''),
-                    'dosage_notes' => $this->nullableTrim($line['dosage_notes'] ?? null),
+                    'item_id' => $line['item_id'],
+                    'input_unit_id' => $line['input_unit_id'],
+                    'input_qty' => $line['input_qty'],
+                    'conversion_factor' => $line['conversion_factor'],
+                    'qty' => $line['base_qty'],
+                    'dosage_notes' => $line['dosage_notes'],
                 ]);
             }
 
@@ -83,7 +91,7 @@ class PatientVisitService
                 actor: $actor,
             );
 
-            return $visit->load(['items.item.baseUnit', 'goodsIssue', 'handler:id,name']);
+            return $visit->load(['items.item.baseUnit', 'items.inputUnit', 'goodsIssue', 'handler:id,name']);
         });
     }
 
@@ -101,7 +109,7 @@ class PatientVisitService
             $department = $this->nullableTrim($data['department'] ?? null);
             $complaint = trim((string) $data['complaint']);
             $treatmentNotes = $this->nullableTrim($data['treatment_notes'] ?? null);
-            $items = $this->filterPositiveItems($data['items'] ?? []);
+            $items = $this->prepareVisitItems($this->filterPositiveItems($data['items'] ?? []));
 
             $existingIssue = $locked->goods_issue_id
                 ? GoodsIssue::query()->whereKey($locked->goods_issue_id)->first()
@@ -119,8 +127,9 @@ class PatientVisitService
                     'reference_code' => $locked->visit_number,
                     'notes' => $issueNotes,
                     'items' => array_map(fn (array $line): array => [
-                        'item_id' => (int) $line['item_id'],
-                        'input_qty' => (float) $line['qty'],
+                        'item_id' => $line['item_id'],
+                        'input_unit_id' => $line['input_unit_id'],
+                        'input_qty' => (float) $line['input_qty'],
                     ], $items),
                 ], $actor, allowLinkedVisitEdit: true);
             } elseif ($existingIssue && $items === []) {
@@ -154,9 +163,12 @@ class PatientVisitService
             foreach ($items as $line) {
                 PatientVisitItem::query()->create([
                     'patient_visit_id' => $locked->id,
-                    'item_id' => (int) $line['item_id'],
-                    'qty' => number_format((float) $line['qty'], 4, '.', ''),
-                    'dosage_notes' => $this->nullableTrim($line['dosage_notes'] ?? null),
+                    'item_id' => $line['item_id'],
+                    'input_unit_id' => $line['input_unit_id'],
+                    'input_qty' => $line['input_qty'],
+                    'conversion_factor' => $line['conversion_factor'],
+                    'qty' => $line['base_qty'],
+                    'dosage_notes' => $line['dosage_notes'],
                 ]);
             }
 
@@ -171,7 +183,7 @@ class PatientVisitService
                 actor: $actor,
             );
 
-            return $locked->load(['items.item.baseUnit', 'goodsIssue', 'handler:id,name']);
+            return $locked->load(['items.item.baseUnit', 'items.inputUnit', 'goodsIssue', 'handler:id,name']);
         });
     }
 
@@ -201,7 +213,7 @@ class PatientVisitService
     }
 
     /**
-     * @param  array<int, array<string, mixed>>  $items
+     * @param  array<int, array{item_id: int, input_unit_id: int, input_qty: string, conversion_factor: string, base_qty: string, dosage_notes: string|null}>  $items
      */
     private function createAndPostIssue(
         Carbon $visitDate,
@@ -221,12 +233,56 @@ class PatientVisitService
             'reference_code' => $visitNumber,
             'notes' => "Keluhan: {$complaint}",
             'items' => array_map(fn (array $line): array => [
-                'item_id' => (int) $line['item_id'],
-                'input_qty' => (float) $line['qty'],
+                'item_id' => $line['item_id'],
+                'input_unit_id' => $line['input_unit_id'],
+                'input_qty' => (float) $line['input_qty'],
             ], $items),
         ], $actor);
 
         return $this->goodsIssueService->post($draft, $actor);
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rawItems
+     * @return array<int, array{item_id: int, input_unit_id: int, input_qty: string, conversion_factor: string, base_qty: string, dosage_notes: string|null}>
+     */
+    private function prepareVisitItems(array $rawItems): array
+    {
+        $prepared = [];
+
+        foreach ($rawItems as $index => $line) {
+            $item = Item::query()->find((int) ($line['item_id'] ?? 0));
+
+            if (! $item || ! $item->is_active) {
+                throw ValidationException::withMessages([
+                    "items.{$index}.item_id" => 'Obat/barang tidak ditemukan atau sudah nonaktif.',
+                ]);
+            }
+
+            $unitId = isset($line['input_unit_id']) && $line['input_unit_id'] !== '' && $line['input_unit_id'] !== null
+                ? (int) $line['input_unit_id']
+                : (int) $item->base_unit_id;
+            $unit = Unit::query()->find($unitId);
+
+            if (! $unit || ! $unit->is_active) {
+                throw ValidationException::withMessages([
+                    "items.{$index}.input_unit_id" => 'Satuan tidak ditemukan atau sudah nonaktif.',
+                ]);
+            }
+
+            $converted = $this->unitConversionService->toBaseQty($item, $unit, $line['qty']);
+
+            $prepared[] = [
+                'item_id' => $item->id,
+                'input_unit_id' => $unit->id,
+                'input_qty' => number_format((float) $line['qty'], 4, '.', ''),
+                'conversion_factor' => $converted['conversion_factor'],
+                'base_qty' => $converted['base_qty'],
+                'dosage_notes' => $this->nullableTrim($line['dosage_notes'] ?? null),
+            ];
+        }
+
+        return $prepared;
     }
 
     /**

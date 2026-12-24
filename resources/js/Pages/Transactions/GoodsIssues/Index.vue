@@ -124,6 +124,29 @@ function getItemMeta(itemId: number | undefined): TransactionItemOption | undefi
     return props.items.find((i) => i.id === itemId);
 }
 
+function getSelectedUnit(line: LineDraft) {
+    const item = getItemMeta(line.item_id);
+    if (!item) return undefined;
+    return item.units.find((u) => u.id === line.input_unit_id) ?? item.units.find((u) => u.id === item.base_unit_id);
+}
+
+function getLineBaseQty(line: LineDraft): number {
+    const factor = getSelectedUnit(line)?.conversion_factor ?? 1;
+    return (Number(line.input_qty) || 0) * factor;
+}
+
+function getUnitOptions(line: LineDraft): Array<{ label: string; value: number }> {
+    const item = getItemMeta(line.item_id);
+    if (!item) return [];
+    return item.units.map((u) => ({
+        label:
+            u.conversion_factor === 1
+                ? `${u.code}`
+                : `${u.code} (${formatQty(u.conversion_factor)} ${item.base_unit_code ?? ''})`,
+        value: u.id,
+    }));
+}
+
 function handleLineItemChange(line: LineDraft, itemId: number): void {
     line.item_id = itemId;
     line.input_unit_id = getItemMeta(itemId)?.base_unit_id;
@@ -248,7 +271,7 @@ function canDeleteRecord(record: GoodsIssueRecord): boolean {
 
 function summarizeItems(record: GoodsIssueRecord): string {
     if (!record.items || record.items.length === 0) return '-';
-    const first = record.items.slice(0, 2).map((i) => `${i.item_name} (${formatQty(i.base_qty)} ${i.base_unit_code ?? ''})`);
+    const first = record.items.slice(0, 2).map((i) => `${i.item_name} (${formatQty(i.input_qty ?? i.base_qty)} ${i.input_unit_code || i.base_unit_code || ''})`);
     const rest = record.items.length - 2;
     return rest > 0 ? `${first.join(', ')} +${rest} lainnya` : first.join(', ');
 }
@@ -495,24 +518,48 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
                             </a-form-item>
 
                             <a-row :gutter="10">
-                                <a-col :span="14">
+                                <a-col :span="10">
                                     <a-form-item
                                         label="Jumlah"
                                         class="mb-0!"
                                         :validate-status="formErrors[`items.${index}.input_qty`] ? 'error' : ''"
                                         :help="formErrors[`items.${index}.input_qty`]"
                                     >
-                                        <a-input-number v-model:value="line.input_qty" :min="0.01" class="w-full" />
+                                        <a-input-number
+                                            v-model:value="line.input_qty"
+                                            :min="getSelectedUnit(line)?.allow_decimal ? 0.01 : 1"
+                                            :step="getSelectedUnit(line)?.allow_decimal ? 0.1 : 1"
+                                            class="w-full"
+                                        />
                                     </a-form-item>
                                 </a-col>
-                                <a-col :span="10">
-                                    <a-form-item label="Satuan" class="mb-0!">
-                                        <div class="flex h-8 items-center text-sm text-slate-600 dark:text-slate-300">
-                                            {{ getItemMeta(line.item_id)?.base_unit_code || '-' }}
-                                        </div>
+                                <a-col :span="14">
+                                    <a-form-item
+                                        label="Satuan"
+                                        class="mb-0!"
+                                        :validate-status="formErrors[`items.${index}.input_unit_id`] ? 'error' : ''"
+                                        :help="formErrors[`items.${index}.input_unit_id`]"
+                                    >
+                                        <a-select
+                                            v-model:value="line.input_unit_id"
+                                            :disabled="!line.item_id"
+                                            placeholder="Pilih satuan"
+                                            class="w-full"
+                                            :options="getUnitOptions(line)"
+                                        />
                                     </a-form-item>
                                 </a-col>
                             </a-row>
+                            <div
+                                v-if="
+                                    line.item_id &&
+                                    getSelectedUnit(line) &&
+                                    getSelectedUnit(line)!.conversion_factor !== 1
+                                "
+                                class="mt-1.5 text-xs text-blue-600 dark:text-blue-400"
+                            >
+                                = {{ formatQty(getLineBaseQty(line)) }} {{ getItemMeta(line.item_id)?.base_unit_code }} keluar dari stok klinik
+                            </div>
                         </div>
 
                         <ActionIconButton
@@ -572,7 +619,10 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
             >
                 <template #bodyCell="{ column, record }">
                     <template v-if="column.key === 'qty'">
-                        {{ formatQty(record.base_qty) }} {{ record.base_unit_code }}
+                        <div>{{ formatQty(record.input_qty ?? record.base_qty) }} {{ record.input_unit_code || record.base_unit_code }}</div>
+                        <div v-if="record.conversion_factor > 1" class="text-[11px] text-slate-400">
+                            (= {{ formatQty(record.base_qty) }} {{ record.base_unit_code }})
+                        </div>
                     </template>
                     <template v-else-if="column.key === 'exp'">
                         {{ record.expiry_date ? formatDate(record.expiry_date) : '-' }}

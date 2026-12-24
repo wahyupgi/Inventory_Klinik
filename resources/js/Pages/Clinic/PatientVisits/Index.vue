@@ -20,7 +20,7 @@ import EmptyState from '@/Components/EmptyState.vue';
 import ExportMenuButton from '@/Components/ExportMenuButton.vue';
 import ActionIconButton from '@/Components/ActionIconButton.vue';
 import { usePermissions } from '@/Composables/usePermissions';
-import type { PaginatedResponse, PatientVisitRecord } from '@/Types';
+import type { PaginatedResponse, PatientVisitRecord, TransactionUnitOption } from '@/Types';
 
 interface AvailableMedicineOption {
     id: number;
@@ -28,6 +28,7 @@ interface AvailableMedicineOption {
     base_unit_id: number;
     base_unit_code: string;
     available_stock: number;
+    units: TransactionUnitOption[];
 }
 
 const props = defineProps<{
@@ -89,6 +90,7 @@ const formErrors = ref<Record<string, string>>({});
 
 interface MedicineLineDraft {
     item_id: number | undefined;
+    input_unit_id: number | undefined;
     qty: number;
     dosage_notes: string;
 }
@@ -128,8 +130,40 @@ function getItemMeta(itemId: number | undefined): AvailableMedicineOption | unde
     return props.availableItems.find((i) => i.id === itemId);
 }
 
+function getSelectedUnit(line: MedicineLineDraft): TransactionUnitOption | undefined {
+    const item = getItemMeta(line.item_id);
+    if (!item) return undefined;
+    return (
+        item.units.find((u) => u.id === line.input_unit_id) ??
+        item.units.find((u) => u.id === item.base_unit_id)
+    );
+}
+
+function getLineBaseQty(line: MedicineLineDraft): number {
+    const factor = getSelectedUnit(line)?.conversion_factor ?? 1;
+    return (Number(line.qty) || 0) * factor;
+}
+
+function handleMedicineItemChange(line: MedicineLineDraft, itemId: number): void {
+    line.item_id = itemId;
+    const item = getItemMeta(itemId);
+    line.input_unit_id = item?.base_unit_id;
+}
+
+function getUnitOptions(line: MedicineLineDraft): Array<{ label: string; value: number }> {
+    const item = getItemMeta(line.item_id);
+    if (!item) return [];
+    return item.units.map((u) => ({
+        label:
+            u.conversion_factor === 1
+                ? `${u.name} (${u.code})`
+                : `${u.name} (${u.code}) • ${formatQty(u.conversion_factor)} ${item.base_unit_code}`,
+        value: u.id,
+    }));
+}
+
 function addMedicineLine(): void {
-    form.items.push({ item_id: undefined, qty: 1, dosage_notes: '' });
+    form.items.push({ item_id: undefined, input_unit_id: undefined, qty: 1, dosage_notes: '' });
 }
 
 function removeMedicineLine(index: number): void {
@@ -168,7 +202,8 @@ function openEditFromDetail(): void {
     form.treatment_notes = record.treatment_notes || '';
     form.items = record.items.map((line) => ({
         item_id: line.item_id,
-        qty: line.qty,
+        input_unit_id: line.input_unit_id ?? getItemMeta(line.item_id)?.base_unit_id,
+        qty: line.input_qty ?? line.qty,
         dosage_notes: line.dosage_notes || '',
     }));
     drawerOpen.value = true;
@@ -189,6 +224,7 @@ function submitForm(): void {
             .filter((line) => line.item_id !== undefined && line.qty > 0)
             .map((line) => ({
                 item_id: line.item_id,
+                input_unit_id: line.input_unit_id,
                 qty: line.qty,
                 dosage_notes: line.dosage_notes || null,
             })),
@@ -391,7 +427,7 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
                 <template v-else-if="column.key === 'medicines'">
                     <div v-if="record.items && record.items.length > 0" class="flex flex-wrap gap-1">
                         <a-tag v-for="m in record.items" :key="m.id" color="blue" class="m-0 text-xs">
-                            {{ m.item_name }} ({{ formatQty(m.qty) }} {{ m.base_unit_code }})
+                            {{ m.item_name }} ({{ formatQty(m.input_qty ?? m.qty) }} {{ m.input_unit_code || m.base_unit_code }})
                         </a-tag>
                     </div>
                     <span v-else class="text-xs text-slate-400">Tanpa obat</span>
@@ -503,7 +539,7 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
                     <div class="flex items-start gap-2">
                         <div class="min-w-0 flex-1">
                             <a-select
-                                v-model:value="line.item_id"
+                                :value="line.item_id"
                                 show-search
                                 option-filter-prop="label"
                                 placeholder="Pilih obat atau barang..."
@@ -514,15 +550,27 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
                                         value: i.id,
                                     }))
                                 "
+                                @change="(val: number) => handleMedicineItemChange(line, val)"
                             />
-                            <a-row :gutter="10">
-                                <a-col :span="9">
-                                    <a-input-number v-model:value="line.qty" :min="0.01" class="w-full" />
+                            <a-row :gutter="8">
+                                <a-col :xs="9" :sm="6">
+                                    <a-input-number
+                                        v-model:value="line.qty"
+                                        :min="getSelectedUnit(line)?.allow_decimal ? 0.01 : 1"
+                                        :step="getSelectedUnit(line)?.allow_decimal ? 0.1 : 1"
+                                        class="w-full"
+                                    />
                                 </a-col>
-                                <a-col :span="5" class="flex items-center text-xs text-slate-500">
-                                    {{ getItemMeta(line.item_id)?.base_unit_code || '-' }}
+                                <a-col :xs="15" :sm="9">
+                                    <a-select
+                                        v-model:value="line.input_unit_id"
+                                        :disabled="!line.item_id"
+                                        placeholder="Satuan"
+                                        class="w-full"
+                                        :options="getUnitOptions(line)"
+                                    />
                                 </a-col>
-                                <a-col :span="10">
+                                <a-col :xs="24" :sm="9" class="mt-2 sm:mt-0">
                                     <a-input
                                         v-model:value="line.dosage_notes"
                                         placeholder="Aturan pakai (opsional)"
@@ -531,14 +579,24 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
                             </a-row>
                             <div
                                 v-if="
+                                    line.item_id &&
+                                    getSelectedUnit(line) &&
+                                    getSelectedUnit(line)!.conversion_factor !== 1
+                                "
+                                class="mt-1.5 text-xs text-blue-600 dark:text-blue-400"
+                            >
+                                = {{ formatQty(getLineBaseQty(line)) }} {{ getItemMeta(line.item_id)?.base_unit_code }} dari stok klinik
+                            </div>
+                            <div
+                                v-if="
                                     !editing &&
                                     line.item_id &&
                                     getItemMeta(line.item_id) &&
-                                    line.qty > (getItemMeta(line.item_id)?.available_stock ?? 0)
+                                    getLineBaseQty(line) > (getItemMeta(line.item_id)?.available_stock ?? 0)
                                 "
-                                class="mt-1.5 text-xs text-rose-600"
+                                class="mt-1 text-xs text-rose-600"
                             >
-                                Stok klinik tidak cukup (tersedia
+                                Stok klinik tidak cukup (butuh {{ formatQty(getLineBaseQty(line)) }}, tersedia
                                 {{ formatQty(getItemMeta(line.item_id)?.available_stock ?? 0) }}
                                 {{ getItemMeta(line.item_id)?.base_unit_code }}).
                             </div>
@@ -603,7 +661,10 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
             >
                 <template #bodyCell="{ column, record }">
                     <template v-if="column.key === 'qty'">
-                        {{ formatQty(record.qty) }} {{ record.base_unit_code }}
+                        <div>{{ formatQty(record.input_qty ?? record.qty) }} {{ record.input_unit_code || record.base_unit_code }}</div>
+                        <div v-if="record.conversion_factor > 1" class="text-[11px] text-slate-400">
+                            (= {{ formatQty(record.qty) }} {{ record.base_unit_code }})
+                        </div>
                     </template>
                     <template v-else-if="column.key === 'dosage_notes'">
                         {{ record.dosage_notes || '-' }}

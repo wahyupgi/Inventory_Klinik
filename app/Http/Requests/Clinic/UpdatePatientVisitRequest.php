@@ -25,6 +25,7 @@ class UpdatePatientVisitRequest extends FormRequest
             'treatment_notes' => ['nullable', 'string', 'max:2000'],
             'items' => ['sometimes', 'array'],
             'items.*.item_id' => ['required', 'integer', 'exists:items,id'],
+            'items.*.input_unit_id' => ['nullable', 'integer', 'exists:units,id'],
             'items.*.qty' => ['required', 'numeric', 'gt:0'],
             'items.*.dosage_notes' => ['nullable', 'string', 'max:150'],
         ];
