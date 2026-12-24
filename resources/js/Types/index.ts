@@ -685,6 +685,13 @@ export interface StockMovementSummary {
     net_change: number;
 }
 
+export interface SimpleDepartmentSettingItem {
+    id: number;
+    name: string;
+    is_active: boolean;
+    visits_count: number;
+}
+
 export interface StorageTableMetric {
     key: string;
     table: string;

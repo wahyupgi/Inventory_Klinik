@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AuditLog;
+use App\Models\Department;
 use App\Models\FirstAidKit;
 use App\Models\FirstAidKitInspection;
 use App\Models\FirstAidKitItem;
@@ -50,6 +51,7 @@ class SettingsAndGlobalSearchTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Settings/Index')
+                ->has('departments')
                 ->has('storageOverview.tables')
                 ->has('storageOverview.quota_bytes'));
 
@@ -454,5 +456,64 @@ class SettingsAndGlobalSearchTest extends TestCase
         // Audit log & timestamp updated
         $this->assertDatabaseHas('audit_logs', ['event' => 'maintenance.history_purged']);
         $this->assertNotNull(SystemSetting::getValue('last_maintenance_cleaned_at'));
+    }
+
+    public function test_department_crud_syncs_patient_visits_and_requires_permission(): void
+    {
+        $unauthorized = User::factory()->create();
+        $this->actingAs($unauthorized)
+            ->post('/settings/departments', ['name' => 'IT'])
+            ->assertForbidden();
+
+        // Create department
+        $this->actingAs($this->nurse)
+            ->post('/settings/departments', ['name' => 'Packing Line 2'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $dept = Department::query()->where('name', 'Packing Line 2')->firstOrFail();
+
+        // Reject case-insensitive duplicate
+        $this->actingAs($this->nurse)
+            ->post('/settings/departments', ['name' => 'packing line 2'])
+            ->assertSessionHasErrors('name');
+
+        // Record a visit using this department
+        $visit = PatientVisit::query()->create([
+            'visit_number' => 'PV-DEPT-1',
+            'visit_date' => now()->toDateString(),
+            'employee_name' => 'Andi',
+            'department' => 'Packing Line 2',
+            'complaint' => 'Luka kecil',
+            'handled_by' => $this->nurse->id,
+        ]);
+
+        // Rename department -> syncs existing patient visits
+        $this->actingAs($this->nurse)
+            ->put("/settings/departments/{$dept->id}", ['name' => 'Packing Area B'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('departments', ['id' => $dept->id, 'name' => 'Packing Area B']);
+        $this->assertDatabaseHas('patient_visits', ['id' => $visit->id, 'department' => 'Packing Area B']);
+        $this->assertDatabaseHas('audit_logs', ['event' => 'department.updated']);
+
+        // Patient visits page exposes managed departmentOptions
+        $this->actingAs($this->nurse)
+            ->get('/kunjungan-pasien')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Clinic/PatientVisits/Index')
+                ->where('departmentOptions', fn ($opts) => collect($opts)->contains('Packing Area B')));
+
+        // Delete department -> preserves existing patient visit history
+        $this->actingAs($this->nurse)
+            ->delete("/settings/departments/{$dept->id}")
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseMissing('departments', ['id' => $dept->id]);
+        $this->assertDatabaseHas('patient_visits', ['id' => $visit->id, 'department' => 'Packing Area B']);
+        $this->assertDatabaseHas('audit_logs', ['event' => 'department.deleted']);
     }
 }

@@ -6,6 +6,7 @@ use App\Enums\BatchStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Clinic\StorePatientVisitRequest;
 use App\Http\Requests\Clinic\UpdatePatientVisitRequest;
+use App\Models\Department;
 use App\Models\Item;
 use App\Models\ItemBatch;
 use App\Models\PatientVisit;
@@ -113,12 +114,25 @@ class PatientVisitController extends Controller
                 ->count(),
         ];
 
-        $departments = PatientVisit::query()
+        $managedDepartments = Department::query()
+            ->active()
+            ->orderBy('name')
+            ->pluck('name')
+            ->values()
+            ->all();
+
+        $historicalDepartments = PatientVisit::query()
             ->whereNotNull('department')
             ->where('department', '!=', '')
             ->distinct()
             ->orderBy('department')
             ->pluck('department')
+            ->values()
+            ->all();
+
+        $departments = collect(array_merge($managedDepartments, $historicalDepartments))
+            ->unique()
+            ->sort(fn (string $a, string $b) => strcasecmp($a, $b))
             ->values()
             ->all();
 
@@ -186,6 +200,7 @@ class PatientVisitController extends Controller
             'visits' => $visits,
             'summary' => $summary,
             'departments' => $departments,
+            'departmentOptions' => $managedDepartments,
             'availableItems' => $availableItems,
             'filters' => [
                 'search' => $search,

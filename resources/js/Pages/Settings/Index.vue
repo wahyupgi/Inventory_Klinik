@@ -6,6 +6,7 @@ import {
     ClearOutlined,
     DatabaseOutlined,
     DeleteOutlined,
+    EditOutlined,
     PlusOutlined,
     SaveOutlined,
     SyncOutlined,
@@ -18,6 +19,7 @@ import { usePermissions } from '@/Composables/usePermissions';
 import type {
     PurgePreviewResult,
     SimpleCategorySettingItem,
+    SimpleDepartmentSettingItem,
     SimpleUnitSettingItem,
     StorageOverview,
     StorageTableMetric,
@@ -29,6 +31,7 @@ const props = defineProps<{
     timezones: Array<{ label: string; value: string }>;
     categories: SimpleCategorySettingItem[];
     units: SimpleUnitSettingItem[];
+    departments: SimpleDepartmentSettingItem[];
     storageOverview: StorageOverview;
 }>();
 
@@ -138,6 +141,66 @@ function submitUnit(): void {
 
 function deleteUnit(id: number): void {
     router.delete(route('master.units.destroy', id), { preserveScroll: true });
+}
+
+/* ---------- Bagian / Departemen ---------- */
+const deptModalOpen = ref(false);
+const editingDept = ref<SimpleDepartmentSettingItem | null>(null);
+const deptSaving = ref(false);
+const deptErrors = ref<Record<string, string>>({});
+const deptForm = reactive({
+    name: '',
+});
+
+function openAddDepartment(): void {
+    editingDept.value = null;
+    deptErrors.value = {};
+    deptForm.name = '';
+    deptModalOpen.value = true;
+}
+
+function openEditDepartment(dept: SimpleDepartmentSettingItem): void {
+    editingDept.value = dept;
+    deptErrors.value = {};
+    deptForm.name = dept.name;
+    deptModalOpen.value = true;
+}
+
+function submitDepartment(): void {
+    deptErrors.value = {};
+    deptSaving.value = true;
+
+    const options = {
+        preserveScroll: true,
+        onError: (errors: Record<string, string>) => {
+            deptErrors.value = errors;
+        },
+        onSuccess: () => {
+            deptModalOpen.value = false;
+            editingDept.value = null;
+        },
+        onFinish: () => {
+            deptSaving.value = false;
+        },
+    };
+
+    if (editingDept.value) {
+        router.put(
+            route('settings.departments.update', editingDept.value.id),
+            { name: deptForm.name },
+            options
+        );
+    } else {
+        router.post(
+            route('settings.departments.store'),
+            { name: deptForm.name },
+            options
+        );
+    }
+}
+
+function deleteDepartment(id: number): void {
+    router.delete(route('settings.departments.destroy', id), { preserveScroll: true });
 }
 
 /* ---------- Penyimpanan & Pembersihan ---------- */
@@ -362,7 +425,7 @@ function submitPurgeHistory(): void {
 
     <PageHeader
         title="Pengaturan Klinik"
-        subtitle="Atur nama klinik, pengingat kadaluarsa, jadwal cek Kotak P3K, serta daftar kategori & satuan barang."
+        subtitle="Atur nama klinik, pengingat kadaluarsa, jadwal cek Kotak P3K, serta data referensi (kategori, satuan, dan bagian/departemen)."
     />
 
     <a-card :bordered="false" class="shadow-xs">
@@ -445,8 +508,8 @@ function submitPurgeHistory(): void {
                 </a-form>
             </a-tab-pane>
 
-            <!-- Tab 2: Kategori & Satuan -->
-            <a-tab-pane key="refs" tab="Kategori & Satuan">
+            <!-- Tab 2: Data Referensi (Kategori, Satuan & Bagian/Departemen) -->
+            <a-tab-pane key="refs" tab="Data Referensi">
                 <a-row :gutter="[16, 16]">
                     <a-col :xs="24" :lg="12">
                         <div class="mb-3 flex items-center justify-between">
@@ -536,6 +599,81 @@ function submitPurgeHistory(): void {
                         </a-table>
                     </a-col>
                 </a-row>
+
+                <!-- Bagian / Departemen -->
+                <div class="mt-6 border-t border-slate-200 pt-5 dark:border-slate-700">
+                    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <div class="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                Bagian / Departemen
+                            </div>
+                            <div class="text-xs text-slate-500 dark:text-slate-400">
+                                Digunakan sebagai pilihan pada form Kunjungan Pasien.
+                            </div>
+                        </div>
+                        <a-button
+                            v-if="can('settings.manage')"
+                            size="small"
+                            type="primary"
+                            ghost
+                            @click="openAddDepartment"
+                        >
+                            <template #icon><PlusOutlined /></template>
+                            Tambah
+                        </a-button>
+                    </div>
+
+                    <a-table
+                        :data-source="props.departments"
+                        :pagination="false"
+                        row-key="id"
+                        size="small"
+                        :scroll="{ x: 420 }"
+                        :columns="[
+                            { title: 'No', key: 'no', width: 50, align: 'center' as const },
+                            { title: 'Nama Bagian / Departemen', dataIndex: 'name', key: 'name' },
+                            { title: 'Kunjungan', dataIndex: 'visits_count', key: 'visits_count', width: 95, align: 'center' as const },
+                            { title: 'Aksi', key: 'actions', width: 90, align: 'center' as const },
+                        ]"
+                    >
+                        <template #bodyCell="{ column, record, index }">
+                            <template v-if="column.key === 'no'">
+                                <span class="text-xs text-slate-500 dark:text-slate-400">{{ index + 1 }}</span>
+                            </template>
+                            <template v-else-if="column.key === 'visits_count'">
+                                <a-tag :color="record.visits_count > 0 ? 'blue' : 'default'" class="m-0">
+                                    {{ record.visits_count }}
+                                </a-tag>
+                            </template>
+                            <template v-else-if="column.key === 'actions'">
+                                <div v-if="can('settings.manage')" class="flex items-center justify-center gap-1.5">
+                                    <ActionIconButton
+                                        tone="edit"
+                                        title="Edit Bagian / Departemen"
+                                        @click="openEditDepartment(record)"
+                                    >
+                                        <EditOutlined />
+                                    </ActionIconButton>
+                                    <a-popconfirm
+                                        :title="
+                                            record.visits_count > 0
+                                                ? `Hapus '${record.name}' dari daftar pilihan? Riwayat ${record.visits_count} kunjungan yang sudah tercatat tetap aman.`
+                                                : `Hapus bagian/departemen '${record.name}'?`
+                                        "
+                                        ok-text="Hapus"
+                                        cancel-text="Batal"
+                                        ok-type="danger"
+                                        @confirm="deleteDepartment(record.id)"
+                                    >
+                                        <ActionIconButton tone="danger" title="Hapus Bagian / Departemen">
+                                            <DeleteOutlined />
+                                        </ActionIconButton>
+                                    </a-popconfirm>
+                                </div>
+                            </template>
+                        </template>
+                    </a-table>
+                </div>
             </a-tab-pane>
 
             <!-- Tab 3: Penyimpanan & Pembersihan -->
@@ -858,6 +996,38 @@ function submitPurgeHistory(): void {
             <a-form-item label="Izinkan Angka Desimal">
                 <a-switch v-model:checked="unitForm.allow_decimal" />
             </a-form-item>
+        </a-form>
+    </a-modal>
+
+    <!-- Add / Edit Department Modal -->
+    <a-modal
+        v-model:open="deptModalOpen"
+        :title="editingDept ? 'Edit Bagian / Departemen' : 'Tambah Bagian / Departemen'"
+        :width="modalWidth(460)"
+        ok-text="Simpan"
+        cancel-text="Batal"
+        :confirm-loading="deptSaving"
+        @ok="submitDepartment"
+    >
+        <a-form layout="vertical" class="mt-3" @submit.prevent="submitDepartment">
+            <a-form-item
+                label="Nama Bagian / Departemen"
+                required
+                :validate-status="deptErrors.name ? 'error' : ''"
+                :help="deptErrors.name"
+            >
+                <a-input
+                    v-model:value="deptForm.name"
+                    placeholder="Contoh: Produksi Line 1"
+                    @press-enter="submitDepartment"
+                />
+            </a-form-item>
+            <a-alert
+                v-if="editingDept && editingDept.visits_count > 0"
+                type="info"
+                show-icon
+                :message="`${editingDept.visits_count} riwayat kunjungan pasien yang memakai nama '${editingDept.name}' akan otomatis ikut diperbarui.`"
+            />
         </a-form>
     </a-modal>
 </template>

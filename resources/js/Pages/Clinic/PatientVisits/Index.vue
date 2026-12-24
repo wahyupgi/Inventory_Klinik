@@ -40,6 +40,7 @@ const props = defineProps<{
         with_medicine_count: number;
     };
     departments: string[];
+    departmentOptions?: string[];
     availableItems: AvailableMedicineOption[];
     filters: {
         search: string;
@@ -53,20 +54,15 @@ const props = defineProps<{
 const { can } = usePermissions();
 const { isMobile, drawerWidth } = useBreakpoint();
 
-const defaultDepartments = [
-    'Produksi',
-    'Gudang / Logistik',
-    'QC / QA',
-    'Maintenance',
-    'HRD / GA',
-    'Kantor / Admin',
-    'Security',
-];
-
-const departmentOptions = computed(() => {
-    const merged = Array.from(new Set([...defaultDepartments, ...props.departments]));
-    return merged.map((d) => ({ label: d, value: d }));
+const formDepartmentOptions = computed(() => {
+    const source = props.departmentOptions ?? props.departments;
+    return source.map((d) => ({ label: d, value: d }));
 });
+
+function filterDepartmentOption(input: string, option?: { value?: string }): boolean {
+    const target = String(option?.value ?? '').toLowerCase();
+    return target.includes(input.trim().toLowerCase());
+}
 
 const filterState = reactive({
     search: props.filters.search || '',
@@ -494,7 +490,9 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
                     <a-form-item label="Bagian / Departemen (Opsional)">
                         <a-auto-complete
                             v-model:value="form.department"
-                            :options="departmentOptions"
+                            allow-clear
+                            :options="formDepartmentOptions"
+                            :filter-option="filterDepartmentOption"
                             placeholder="Contoh: Produksi Line 1"
                         />
                     </a-form-item>

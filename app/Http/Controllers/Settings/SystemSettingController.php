@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Settings\DepartmentRequest;
 use App\Http\Requests\Settings\PurgeHistoryRequest;
 use App\Http\Requests\Settings\UpdateSystemSettingsRequest;
+use App\Models\Department;
 use App\Models\ItemCategory;
+use App\Models\PatientVisit;
 use App\Models\SystemSetting;
 use App\Models\Unit;
 use App\Models\User;
@@ -84,11 +87,30 @@ class SystemSettingController extends Controller
             ])
             ->all();
 
+        $visitCountsByDept = DB::table('patient_visits')
+            ->selectRaw('department, COUNT(*) as cnt')
+            ->whereNotNull('department')
+            ->where('department', '!=', '')
+            ->groupBy('department')
+            ->pluck('cnt', 'department');
+
+        $departments = Department::query()
+            ->orderBy('name')
+            ->get()
+            ->map(fn (Department $dept) => [
+                'id' => $dept->id,
+                'name' => $dept->name,
+                'is_active' => $dept->is_active,
+                'visits_count' => (int) ($visitCountsByDept->get($dept->name) ?? 0),
+            ])
+            ->all();
+
         return Inertia::render('Settings/Index', [
             'settings' => $settings,
             'timezones' => $timezones,
             'categories' => $categories,
             'units' => $units,
+            'departments' => $departments,
             'storageOverview' => $this->maintenanceService->getStorageOverview(),
         ]);
     }
@@ -208,5 +230,76 @@ class SystemSettingController extends Controller
             : "Tidak ada riwayat lama hingga tanggal {$result['cutoff_date']} yang perlu dihapus. Saldo stok aktif tetap aman.";
 
         return back()->with('success', $msg);
+    }
+
+    public function storeDepartment(DepartmentRequest $request): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $name = (string) $request->validated('name');
+
+        $department = Department::query()->create([
+            'name' => $name,
+            'is_active' => true,
+        ]);
+
+        $this->auditLogger->log(
+            event: 'department.created',
+            auditable: $department,
+            newValues: ['name' => $department->name],
+            actor: $actor,
+        );
+
+        return back()->with('success', "Bagian/departemen \"{$department->name}\" berhasil ditambahkan.");
+    }
+
+    public function updateDepartment(DepartmentRequest $request, Department $department): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $oldName = $department->name;
+        $newName = (string) $request->validated('name');
+
+        DB::transaction(function () use ($department, $oldName, $newName, $actor): void {
+            $department->update(['name' => $newName]);
+
+            if ($oldName !== $newName) {
+                PatientVisit::query()
+                    ->where('department', $oldName)
+                    ->update(['department' => $newName]);
+            }
+
+            $this->auditLogger->log(
+                event: 'department.updated',
+                auditable: $department,
+                oldValues: ['name' => $oldName],
+                newValues: ['name' => $newName],
+                actor: $actor,
+            );
+        });
+
+        return back()->with('success', "Bagian/departemen berhasil diubah menjadi \"{$newName}\".");
+    }
+
+    public function destroyDepartment(Request $request, Department $department): RedirectResponse
+    {
+        Gate::authorize('update', SystemSetting::class);
+
+        /** @var User $actor */
+        $actor = $request->user();
+        $name = $department->name;
+
+        DB::transaction(function () use ($department, $name, $actor): void {
+            $this->auditLogger->log(
+                event: 'department.deleted',
+                auditable: $department,
+                oldValues: ['name' => $name],
+                actor: $actor,
+            );
+
+            $department->delete();
+        });
+
+        return back()->with('success', "Bagian/departemen \"{$name}\" berhasil dihapus.");
     }
 }

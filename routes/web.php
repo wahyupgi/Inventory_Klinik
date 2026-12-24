@@ -116,6 +116,9 @@ Route::middleware(['auth', 'active'])->group(function (): void {
     Route::get('/settings/maintenance/preview', [SystemSettingController::class, 'previewPurge'])->name('settings.maintenance.preview');
     Route::post('/settings/maintenance/cleanup-system', [SystemSettingController::class, 'cleanupSystem'])->name('settings.maintenance.cleanup-system');
     Route::post('/settings/maintenance/purge-history', [SystemSettingController::class, 'purgeHistory'])->name('settings.maintenance.purge-history');
+    Route::post('/settings/departments', [SystemSettingController::class, 'storeDepartment'])->name('settings.departments.store');
+    Route::put('/settings/departments/{department}', [SystemSettingController::class, 'updateDepartment'])->name('settings.departments.update');
+    Route::delete('/settings/departments/{department}', [SystemSettingController::class, 'destroyDepartment'])->name('settings.departments.destroy');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
