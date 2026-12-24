@@ -1,0 +1,649 @@
+<script setup lang="ts">
+import { computed, reactive, ref, watch } from 'vue';
+import { Head, router } from '@inertiajs/vue3';
+import type { TableProps } from 'ant-design-vue';
+import dayjs from 'dayjs';
+import {
+    CalendarOutlined,
+    DeleteOutlined,
+    EditOutlined,
+    EyeOutlined,
+    HeartOutlined,
+    MedicineBoxOutlined,
+    PlusOutlined,
+    ReloadOutlined,
+    SearchOutlined,
+} from '@ant-design/icons-vue';
+import PageHeader from '@/Components/PageHeader.vue';
+import StatCard from '@/Components/StatCard.vue';
+import EmptyState from '@/Components/EmptyState.vue';
+import ExportMenuButton from '@/Components/ExportMenuButton.vue';
+import ActionIconButton from '@/Components/ActionIconButton.vue';
+import { usePermissions } from '@/Composables/usePermissions';
+import type { PaginatedResponse, PatientVisitRecord } from '@/Types';
+
+interface AvailableMedicineOption {
+    id: number;
+    name: string;
+    base_unit_id: number;
+    base_unit_code: string;
+    available_stock: number;
+}
+
+const props = defineProps<{
+    visits: PaginatedResponse<PatientVisitRecord>;
+    summary: {
+        today_count: number;
+        month_count: number;
+        with_medicine_count: number;
+    };
+    departments: string[];
+    availableItems: AvailableMedicineOption[];
+    filters: {
+        search: string;
+        department: string;
+        date_from: string;
+        date_to: string;
+        per_page: number;
+    };
+}>();
+
+const { can } = usePermissions();
+
+const defaultDepartments = [
+    'Produksi',
+    'Gudang / Logistik',
+    'QC / QA',
+    'Maintenance',
+    'HRD / GA',
+    'Kantor / Admin',
+    'Security',
+];
+
+const departmentOptions = computed(() => {
+    const merged = Array.from(new Set([...defaultDepartments, ...props.departments]));
+    return merged.map((d) => ({ label: d, value: d }));
+});
+
+const filterState = reactive({
+    search: props.filters.search || '',
+    department: props.filters.department || undefined as string | undefined,
+    date_from: props.filters.date_from || '',
+    date_to: props.filters.date_to || '',
+});
+
+watch(
+    () => props.filters.search,
+    (next) => {
+        filterState.search = next || '';
+    }
+);
+
+const drawerOpen = ref(false);
+const detailDrawerOpen = ref(false);
+const editing = ref<PatientVisitRecord | null>(null);
+const selected = ref<PatientVisitRecord | null>(null);
+const submitting = ref(false);
+const deleting = ref(false);
+const formErrors = ref<Record<string, string>>({});
+
+interface MedicineLineDraft {
+    item_id: number | undefined;
+    qty: number;
+    dosage_notes: string;
+}
+
+const form = reactive({
+    visit_date: dayjs().format('YYYY-MM-DD'),
+    employee_name: '',
+    employee_id_number: '',
+    department: '',
+    complaint: '',
+    treatment_notes: '',
+    items: [] as MedicineLineDraft[],
+});
+
+const columns = [
+    { title: 'No', key: 'no', width: 56, align: 'center' as const },
+    { title: 'Tanggal', dataIndex: 'visit_date', key: 'visit_date', width: 120 },
+    { title: 'Karyawan', key: 'employee', width: 200 },
+    { title: 'Keluhan', key: 'complaint' },
+    { title: 'Obat Diberikan', key: 'medicines', width: 240 },
+    { title: 'Petugas', dataIndex: 'handler_name', key: 'handler_name', width: 140 },
+    { title: 'Aksi', key: 'actions', width: 76, align: 'center' as const, fixed: 'right' as const },
+];
+
+function formatQty(value: number | null | undefined): string {
+    if (value === null || value === undefined) return '0';
+    return Number(value).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+}
+
+function formatDate(value: string | null): string {
+    if (!value) return '-';
+    return dayjs(value).format('DD MMM YYYY');
+}
+
+function getItemMeta(itemId: number | undefined): AvailableMedicineOption | undefined {
+    if (!itemId) return undefined;
+    return props.availableItems.find((i) => i.id === itemId);
+}
+
+function addMedicineLine(): void {
+    form.items.push({ item_id: undefined, qty: 1, dosage_notes: '' });
+}
+
+function removeMedicineLine(index: number): void {
+    form.items.splice(index, 1);
+}
+
+function openCreate(): void {
+    editing.value = null;
+    formErrors.value = {};
+    form.visit_date = dayjs().format('YYYY-MM-DD');
+    form.employee_name = '';
+    form.employee_id_number = '';
+    form.department = '';
+    form.complaint = '';
+    form.treatment_notes = '';
+    form.items = [];
+    drawerOpen.value = true;
+}
+
+function openDetail(record: PatientVisitRecord): void {
+    selected.value = record;
+    detailDrawerOpen.value = true;
+}
+
+function openEditFromDetail(): void {
+    if (!selected.value) return;
+    const record = selected.value;
+    detailDrawerOpen.value = false;
+    editing.value = record;
+    formErrors.value = {};
+    form.visit_date = record.visit_date || dayjs().format('YYYY-MM-DD');
+    form.employee_name = record.employee_name;
+    form.employee_id_number = record.employee_id_number || '';
+    form.department = record.department || '';
+    form.complaint = record.complaint;
+    form.treatment_notes = record.treatment_notes || '';
+    form.items = record.items.map((line) => ({
+        item_id: line.item_id,
+        qty: line.qty,
+        dosage_notes: line.dosage_notes || '',
+    }));
+    drawerOpen.value = true;
+}
+
+function submitForm(): void {
+    formErrors.value = {};
+    submitting.value = true;
+
+    const payload = {
+        visit_date: form.visit_date,
+        employee_name: form.employee_name,
+        employee_id_number: form.employee_id_number || null,
+        department: form.department || null,
+        complaint: form.complaint,
+        treatment_notes: form.treatment_notes || null,
+        items: form.items
+            .filter((line) => line.item_id !== undefined && line.qty > 0)
+            .map((line) => ({
+                item_id: line.item_id,
+                qty: line.qty,
+                dosage_notes: line.dosage_notes || null,
+            })),
+    };
+
+    const options = {
+        preserveScroll: true,
+        onError: (errors: Record<string, string>) => {
+            formErrors.value = errors;
+        },
+        onSuccess: () => {
+            drawerOpen.value = false;
+            editing.value = null;
+        },
+        onFinish: () => {
+            submitting.value = false;
+        },
+    };
+
+    if (editing.value) {
+        router.put(route('patient-visits.update', editing.value.id), payload, options);
+    } else {
+        router.post(route('patient-visits.store'), payload, options);
+    }
+}
+
+function deleteSelected(): void {
+    if (!selected.value) return;
+    deleting.value = true;
+    router.delete(route('patient-visits.destroy', selected.value.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            detailDrawerOpen.value = false;
+            selected.value = null;
+        },
+        onFinish: () => {
+            deleting.value = false;
+        },
+    });
+}
+
+function applyFilters(page = 1): void {
+    router.get(
+        route('patient-visits.index'),
+        {
+            search: filterState.search || undefined,
+            department: filterState.department || undefined,
+            date_from: filterState.date_from || undefined,
+            date_to: filterState.date_to || undefined,
+            page,
+            per_page: props.filters.per_page,
+        },
+        { preserveState: true, preserveScroll: true, replace: true }
+    );
+}
+
+function resetFilters(): void {
+    filterState.search = '';
+    filterState.department = undefined;
+    filterState.date_from = '';
+    filterState.date_to = '';
+    applyFilters(1);
+}
+
+const handleTableChange: TableProps['onChange'] = (pagination) => {
+    applyFilters(pagination.current || 1);
+};
+</script>
+
+<template>
+    <Head title="Kunjungan Pasien" />
+
+    <PageHeader
+        title="Kunjungan Pasien (Karyawan Sakit)"
+        subtitle="Catat keluhan karyawan yang datang ke klinik dan obat yang diberikan. Stok klinik otomatis berkurang."
+    >
+        <template #actions>
+            <ExportMenuButton
+                report-type="patient_visits"
+                label="Ekspor"
+                :params="{
+                    search: filterState.search,
+                    department: filterState.department,
+                    date_from: filterState.date_from,
+                    date_to: filterState.date_to,
+                }"
+            />
+            <a-button v-if="can('patient_visits.manage')" type="primary" @click="openCreate">
+                <template #icon><PlusOutlined /></template>
+                Catat Kunjungan
+            </a-button>
+        </template>
+    </PageHeader>
+
+    <!-- Summary Row -->
+    <a-row :gutter="[16, 16]" class="mb-5">
+        <a-col :xs="24" :sm="8">
+            <StatCard
+                title="Kunjungan Hari Ini"
+                :value="props.summary.today_count"
+                description="Karyawan berobat hari ini"
+                tone="primary"
+                :icon="HeartOutlined"
+            />
+        </a-col>
+        <a-col :xs="24" :sm="8">
+            <StatCard
+                title="Kunjungan Bulan Ini"
+                :value="props.summary.month_count"
+                description="Total kunjungan bulan berjalan"
+                tone="warning"
+                :icon="CalendarOutlined"
+            />
+        </a-col>
+        <a-col :xs="24" :sm="8">
+            <StatCard
+                title="Diberi Obat (Bulan Ini)"
+                :value="props.summary.with_medicine_count"
+                description="Kunjungan dengan pemberian obat"
+                tone="success"
+                :icon="MedicineBoxOutlined"
+            />
+        </a-col>
+    </a-row>
+
+    <!-- Table Card -->
+    <a-card :bordered="false" class="shadow-xs">
+        <div class="mb-4 flex flex-wrap items-center gap-2.5">
+            <a-input
+                v-model:value="filterState.search"
+                allow-clear
+                placeholder="Cari nama karyawan, NIK, atau keluhan..."
+                class="w-full sm:w-64"
+                @press-enter="applyFilters(1)"
+            >
+                <template #prefix><SearchOutlined class="text-slate-400" /></template>
+            </a-input>
+
+            <a-select
+                v-model:value="filterState.department"
+                allow-clear
+                placeholder="Semua Bagian"
+                class="w-full sm:w-44"
+                :options="props.departments.map((d) => ({ label: d, value: d }))"
+                @change="applyFilters(1)"
+            />
+
+            <a-input
+                v-model:value="filterState.date_from"
+                type="date"
+                class="w-full sm:w-36"
+                @change="applyFilters(1)"
+            />
+            <span class="hidden text-xs text-slate-400 sm:inline">s/d</span>
+            <a-input
+                v-model:value="filterState.date_to"
+                type="date"
+                class="w-full sm:w-36"
+                @change="applyFilters(1)"
+            />
+
+            <a-button type="primary" ghost @click="applyFilters(1)">Cari</a-button>
+            <a-button @click="resetFilters">
+                <template #icon><ReloadOutlined /></template>
+            </a-button>
+        </div>
+
+        <a-table
+            v-if="props.visits.data.length > 0"
+            :columns="columns"
+            :data-source="props.visits.data"
+            row-key="id"
+            :scroll="{ x: 880 }"
+            :pagination="{
+                current: props.visits.current_page,
+                pageSize: props.visits.per_page,
+                total: props.visits.total,
+                showSizeChanger: false,
+            }"
+            @change="handleTableChange"
+        >
+            <template #bodyCell="{ column, record, index }">
+                <template v-if="column.key === 'no'">
+                    <span class="text-xs text-slate-500 dark:text-slate-400">
+                        {{ (props.visits.current_page - 1) * props.visits.per_page + index + 1 }}
+                    </span>
+                </template>
+                <template v-else-if="column.key === 'visit_date'">
+                    {{ formatDate(record.visit_date) }}
+                </template>
+                <template v-else-if="column.key === 'employee'">
+                    <div class="font-medium text-slate-900 dark:text-slate-100">{{ record.employee_name }}</div>
+                    <div class="text-xs text-slate-500 dark:text-slate-400">
+                        {{ [record.employee_id_number, record.department].filter(Boolean).join(' • ') || '-' }}
+                    </div>
+                </template>
+                <template v-else-if="column.key === 'complaint'">
+                    <div class="text-sm text-slate-700 dark:text-slate-300">{{ record.complaint }}</div>
+                </template>
+                <template v-else-if="column.key === 'medicines'">
+                    <div v-if="record.items && record.items.length > 0" class="flex flex-wrap gap-1">
+                        <a-tag v-for="m in record.items" :key="m.id" color="blue" class="m-0 text-xs">
+                            {{ m.item_name }} ({{ formatQty(m.qty) }} {{ m.base_unit_code }})
+                        </a-tag>
+                    </div>
+                    <span v-else class="text-xs text-slate-400">Tanpa obat</span>
+                </template>
+                <template v-else-if="column.key === 'actions'">
+                    <ActionIconButton tone="info" title="Lihat Detail" @click="openDetail(record)">
+                        <EyeOutlined />
+                    </ActionIconButton>
+                </template>
+            </template>
+        </a-table>
+
+        <EmptyState
+            v-else
+            title="Belum ada kunjungan pasien"
+            description="Klik 'Catat Kunjungan' ketika ada karyawan sakit yang datang ke klinik."
+        />
+    </a-card>
+
+    <!-- Create / Edit Drawer -->
+    <a-drawer
+        v-model:open="drawerOpen"
+        :title="editing ? `Ubah Kunjungan (${editing.visit_number})` : 'Catat Kunjungan Karyawan Sakit'"
+        :width="620"
+    >
+        <a-form layout="vertical">
+            <a-row :gutter="12">
+                <a-col :xs="24" :sm="9">
+                    <a-form-item
+                        label="Tanggal"
+                        required
+                        :validate-status="formErrors.visit_date ? 'error' : ''"
+                        :help="formErrors.visit_date"
+                    >
+                        <a-input v-model:value="form.visit_date" type="date" />
+                    </a-form-item>
+                </a-col>
+                <a-col :xs="24" :sm="15">
+                    <a-form-item
+                        label="Nama Karyawan"
+                        required
+                        :validate-status="formErrors.employee_name ? 'error' : ''"
+                        :help="formErrors.employee_name"
+                    >
+                        <a-input v-model:value="form.employee_name" placeholder="Nama lengkap karyawan" />
+                    </a-form-item>
+                </a-col>
+            </a-row>
+
+            <a-row :gutter="12">
+                <a-col :xs="24" :sm="10">
+                    <a-form-item label="NIK (Opsional)">
+                        <a-input v-model:value="form.employee_id_number" placeholder="Contoh: EMP-0012" />
+                    </a-form-item>
+                </a-col>
+                <a-col :xs="24" :sm="14">
+                    <a-form-item label="Bagian / Departemen (Opsional)">
+                        <a-auto-complete
+                            v-model:value="form.department"
+                            :options="departmentOptions"
+                            placeholder="Contoh: Produksi Line 1"
+                        />
+                    </a-form-item>
+                </a-col>
+            </a-row>
+
+            <a-form-item
+                label="Keluhan"
+                required
+                :validate-status="formErrors.complaint ? 'error' : ''"
+                :help="formErrors.complaint"
+            >
+                <a-textarea
+                    v-model:value="form.complaint"
+                    :rows="2"
+                    placeholder="Contoh: Pusing, demam sejak pagi, nyeri lambung..."
+                />
+            </a-form-item>
+
+            <a-form-item label="Tindakan / Catatan (Opsional)">
+                <a-textarea
+                    v-model:value="form.treatment_notes"
+                    :rows="2"
+                    placeholder="Contoh: Tensi 120/80, istirahat 1 jam di ruang observasi..."
+                />
+            </a-form-item>
+
+            <div class="mb-2 flex items-center justify-between">
+                <div>
+                    <span class="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        Obat / BMHP Diberikan (Opsional)
+                    </span>
+                    <div class="text-xs text-slate-500">
+                        Stok klinik akan otomatis berkurang bila obat ditambahkan.
+                    </div>
+                </div>
+                <a-button size="small" type="dashed" @click="addMedicineLine">
+                    <template #icon><PlusOutlined /></template>
+                    Tambah Obat
+                </a-button>
+            </div>
+
+            <div v-if="form.items.length > 0" class="flex flex-col gap-2.5">
+                <div
+                    v-for="(line, idx) in form.items"
+                    :key="idx"
+                    class="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/40"
+                >
+                    <div class="flex items-start gap-2">
+                        <div class="min-w-0 flex-1">
+                            <a-select
+                                v-model:value="line.item_id"
+                                show-search
+                                option-filter-prop="label"
+                                placeholder="Pilih obat atau barang..."
+                                class="mb-2 w-full"
+                                :options="
+                                    props.availableItems.map((i) => ({
+                                        label: `${i.name} (tersedia: ${formatQty(i.available_stock)} ${i.base_unit_code})`,
+                                        value: i.id,
+                                    }))
+                                "
+                            />
+                            <a-row :gutter="10">
+                                <a-col :span="9">
+                                    <a-input-number v-model:value="line.qty" :min="0.01" class="w-full" />
+                                </a-col>
+                                <a-col :span="5" class="flex items-center text-xs text-slate-500">
+                                    {{ getItemMeta(line.item_id)?.base_unit_code || '-' }}
+                                </a-col>
+                                <a-col :span="10">
+                                    <a-input
+                                        v-model:value="line.dosage_notes"
+                                        placeholder="Aturan pakai (opsional)"
+                                    />
+                                </a-col>
+                            </a-row>
+                            <div
+                                v-if="
+                                    !editing &&
+                                    line.item_id &&
+                                    getItemMeta(line.item_id) &&
+                                    line.qty > (getItemMeta(line.item_id)?.available_stock ?? 0)
+                                "
+                                class="mt-1.5 text-xs text-rose-600"
+                            >
+                                Stok klinik tidak cukup (tersedia
+                                {{ formatQty(getItemMeta(line.item_id)?.available_stock ?? 0) }}
+                                {{ getItemMeta(line.item_id)?.base_unit_code }}).
+                            </div>
+                        </div>
+
+                        <ActionIconButton
+                            tone="danger"
+                            title="Hapus Obat"
+                            @click="removeMedicineLine(idx)"
+                        >
+                            <DeleteOutlined />
+                        </ActionIconButton>
+                    </div>
+                </div>
+            </div>
+            <div v-else class="rounded-lg border border-dashed border-slate-200 px-3 py-4 text-center text-xs text-slate-400 dark:border-slate-700">
+                Belum ada obat ditambahkan (boleh dikosongkan bila hanya pemeriksaan / istirahat).
+            </div>
+        </a-form>
+
+        <template #footer>
+            <div class="flex justify-end gap-2">
+                <a-button @click="drawerOpen = false">Batal</a-button>
+                <a-button type="primary" :loading="submitting" @click="submitForm">
+                    {{ editing ? 'Simpan Perubahan' : 'Simpan Kunjungan' }}
+                </a-button>
+            </div>
+        </template>
+    </a-drawer>
+
+    <!-- Detail Drawer with Edit & Delete -->
+    <a-drawer v-model:open="detailDrawerOpen" title="Detail Kunjungan Pasien" :width="520">
+        <template v-if="selected">
+            <a-descriptions :column="1" bordered size="small" class="mb-4">
+                <a-descriptions-item label="No. Kunjungan">
+                    <span class="font-mono text-xs">{{ selected.visit_number }}</span>
+                </a-descriptions-item>
+                <a-descriptions-item label="Tanggal">{{ formatDate(selected.visit_date) }}</a-descriptions-item>
+                <a-descriptions-item label="Nama Karyawan">{{ selected.employee_name }}</a-descriptions-item>
+                <a-descriptions-item label="NIK">{{ selected.employee_id_number || '-' }}</a-descriptions-item>
+                <a-descriptions-item label="Bagian / Departemen">{{ selected.department || '-' }}</a-descriptions-item>
+                <a-descriptions-item label="Keluhan">{{ selected.complaint }}</a-descriptions-item>
+                <a-descriptions-item label="Tindakan / Catatan">{{ selected.treatment_notes || '-' }}</a-descriptions-item>
+                <a-descriptions-item label="Petugas">{{ selected.handler_name }}</a-descriptions-item>
+                <a-descriptions-item v-if="selected.goods_issue_number" label="Ref. Stok Keluar">
+                    <span class="font-mono text-xs">{{ selected.goods_issue_number }}</span>
+                </a-descriptions-item>
+            </a-descriptions>
+
+            <div class="mb-2 text-sm font-semibold">Obat / BMHP Diberikan</div>
+            <a-table
+                v-if="selected.items.length > 0"
+                :data-source="selected.items"
+                :pagination="false"
+                row-key="id"
+                size="small"
+                :columns="[
+                    { title: 'Nama Obat / Barang', dataIndex: 'item_name', key: 'item_name' },
+                    { title: 'Jumlah', key: 'qty', width: 110 },
+                    { title: 'Aturan Pakai', dataIndex: 'dosage_notes', key: 'dosage_notes', width: 140 },
+                ]"
+            >
+                <template #bodyCell="{ column, record }">
+                    <template v-if="column.key === 'qty'">
+                        {{ formatQty(record.qty) }} {{ record.base_unit_code }}
+                    </template>
+                    <template v-else-if="column.key === 'dosage_notes'">
+                        {{ record.dosage_notes || '-' }}
+                    </template>
+                </template>
+            </a-table>
+            <div v-else class="text-xs text-slate-500">
+                Tidak ada obat yang diberikan pada kunjungan ini.
+            </div>
+        </template>
+
+        <template v-if="selected" #footer>
+            <div class="flex items-center justify-between gap-2">
+                <a-popconfirm
+                    v-if="can('patient_visits.manage')"
+                    title="Hapus catatan kunjungan ini? Jika ada obat yang diberikan, stok klinik akan otomatis dikembalikan."
+                    ok-text="Ya, Hapus"
+                    cancel-text="Batal"
+                    ok-type="danger"
+                    @confirm="deleteSelected"
+                >
+                    <a-button danger :loading="deleting">
+                        <template #icon><DeleteOutlined /></template>
+                        Hapus
+                    </a-button>
+                </a-popconfirm>
+                <span v-else />
+
+                <div class="flex items-center gap-2">
+                    <a-button @click="detailDrawerOpen = false">Tutup</a-button>
+                    <a-button
+                        v-if="can('patient_visits.manage')"
+                        type="primary"
+                        @click="openEditFromDetail"
+                    >
+                        <template #icon><EditOutlined /></template>
+                        Edit
+                    </a-button>
+                </div>
+            </div>
+        </template>
+    </a-drawer>
+</template>

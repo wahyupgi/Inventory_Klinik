@@ -1,0 +1,254 @@
+<?php
+
+namespace App\Services\Clinic;
+
+use App\Enums\IssueType;
+use App\Models\GoodsIssue;
+use App\Models\PatientVisit;
+use App\Models\PatientVisitItem;
+use App\Models\User;
+use App\Services\Audit\AuditLogger;
+use App\Services\Inventory\GoodsIssueService;
+use App\Services\Numbering\DocumentNumberGenerator;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+
+class PatientVisitService
+{
+    public function __construct(
+        private readonly DocumentNumberGenerator $numberGenerator,
+        private readonly GoodsIssueService $goodsIssueService,
+        private readonly AuditLogger $auditLogger,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function createVisit(array $data, User $actor): PatientVisit
+    {
+        return DB::transaction(function () use ($data, $actor): PatientVisit {
+            $visitDate = Carbon::parse((string) $data['visit_date']);
+            $visitNumber = $this->numberGenerator->next('prefix_patient_visit', 'KUN', $visitDate);
+
+            $employeeName = trim((string) $data['employee_name']);
+            $department = $this->nullableTrim($data['department'] ?? null);
+            $complaint = trim((string) $data['complaint']);
+            $treatmentNotes = $this->nullableTrim($data['treatment_notes'] ?? null);
+            $items = $this->filterPositiveItems($data['items'] ?? []);
+
+            $goodsIssueId = null;
+            if ($items !== []) {
+                $issue = $this->createAndPostIssue(
+                    visitDate: $visitDate,
+                    visitNumber: $visitNumber,
+                    employeeName: $employeeName,
+                    department: $department,
+                    complaint: $complaint,
+                    items: $items,
+                    actor: $actor,
+                );
+                $goodsIssueId = $issue->id;
+            }
+
+            $visit = PatientVisit::query()->create([
+                'visit_number' => $visitNumber,
+                'visit_date' => $visitDate->toDateString(),
+                'employee_name' => $employeeName,
+                'employee_id_number' => $this->nullableTrim($data['employee_id_number'] ?? null),
+                'department' => $department,
+                'complaint' => $complaint,
+                'treatment_notes' => $treatmentNotes,
+                'goods_issue_id' => $goodsIssueId,
+                'handled_by' => $actor->id,
+            ]);
+
+            foreach ($items as $line) {
+                PatientVisitItem::query()->create([
+                    'patient_visit_id' => $visit->id,
+                    'item_id' => (int) $line['item_id'],
+                    'qty' => number_format((float) $line['qty'], 4, '.', ''),
+                    'dosage_notes' => $this->nullableTrim($line['dosage_notes'] ?? null),
+                ]);
+            }
+
+            $this->auditLogger->log(
+                event: 'patient_visit.created',
+                auditable: $visit,
+                newValues: [
+                    'visit_number' => $visit->visit_number,
+                    'employee_name' => $visit->employee_name,
+                    'department' => $visit->department,
+                    'items_count' => count($items),
+                ],
+                actor: $actor,
+            );
+
+            return $visit->load(['items.item.baseUnit', 'goodsIssue', 'handler:id,name']);
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function updateVisit(PatientVisit $visit, array $data, User $actor): PatientVisit
+    {
+        return DB::transaction(function () use ($visit, $data, $actor): PatientVisit {
+            $locked = PatientVisit::query()->whereKey($visit->id)->lockForUpdate()->firstOrFail();
+            $oldValues = $locked->only(['visit_date', 'employee_name', 'employee_id_number', 'department', 'complaint', 'treatment_notes']);
+
+            $visitDate = Carbon::parse((string) $data['visit_date']);
+            $employeeName = trim((string) $data['employee_name']);
+            $department = $this->nullableTrim($data['department'] ?? null);
+            $complaint = trim((string) $data['complaint']);
+            $treatmentNotes = $this->nullableTrim($data['treatment_notes'] ?? null);
+            $items = $this->filterPositiveItems($data['items'] ?? []);
+
+            $existingIssue = $locked->goods_issue_id
+                ? GoodsIssue::query()->whereKey($locked->goods_issue_id)->first()
+                : null;
+
+            $recipientLabel = $department ? "{$employeeName} ({$department})" : $employeeName;
+            $issueNotes = "Keluhan: {$complaint}";
+            $goodsIssueId = $locked->goods_issue_id;
+
+            if ($existingIssue && $items !== []) {
+                $this->goodsIssueService->updateDraft($existingIssue, [
+                    'issue_date' => $visitDate->toDateString(),
+                    'issue_type' => IssueType::CLINIC_USE->value,
+                    'recipient_unit' => $recipientLabel,
+                    'reference_code' => $locked->visit_number,
+                    'notes' => $issueNotes,
+                    'items' => array_map(fn (array $line): array => [
+                        'item_id' => (int) $line['item_id'],
+                        'input_qty' => (float) $line['qty'],
+                    ], $items),
+                ], $actor, allowLinkedVisitEdit: true);
+            } elseif ($existingIssue && $items === []) {
+                $locked->forceFill(['goods_issue_id' => null])->save();
+                $goodsIssueId = null;
+                $this->goodsIssueService->deleteDraft($existingIssue, $actor);
+            } elseif (! $existingIssue && $items !== []) {
+                $newIssue = $this->createAndPostIssue(
+                    visitDate: $visitDate,
+                    visitNumber: $locked->visit_number,
+                    employeeName: $employeeName,
+                    department: $department,
+                    complaint: $complaint,
+                    items: $items,
+                    actor: $actor,
+                );
+                $goodsIssueId = $newIssue->id;
+            }
+
+            $locked->forceFill([
+                'visit_date' => $visitDate->toDateString(),
+                'employee_name' => $employeeName,
+                'employee_id_number' => $this->nullableTrim($data['employee_id_number'] ?? null),
+                'department' => $department,
+                'complaint' => $complaint,
+                'treatment_notes' => $treatmentNotes,
+                'goods_issue_id' => $goodsIssueId,
+            ])->save();
+
+            $locked->items()->delete();
+            foreach ($items as $line) {
+                PatientVisitItem::query()->create([
+                    'patient_visit_id' => $locked->id,
+                    'item_id' => (int) $line['item_id'],
+                    'qty' => number_format((float) $line['qty'], 4, '.', ''),
+                    'dosage_notes' => $this->nullableTrim($line['dosage_notes'] ?? null),
+                ]);
+            }
+
+            $this->auditLogger->log(
+                event: 'patient_visit.updated',
+                auditable: $locked,
+                oldValues: $oldValues,
+                newValues: array_merge(
+                    $locked->only(['visit_date', 'employee_name', 'employee_id_number', 'department', 'complaint', 'treatment_notes']),
+                    ['items_count' => count($items)]
+                ),
+                actor: $actor,
+            );
+
+            return $locked->load(['items.item.baseUnit', 'goodsIssue', 'handler:id,name']);
+        });
+    }
+
+    public function deleteVisit(PatientVisit $visit, User $actor): void
+    {
+        DB::transaction(function () use ($visit, $actor): void {
+            $locked = PatientVisit::query()->whereKey($visit->id)->lockForUpdate()->firstOrFail();
+            $issue = $locked->goods_issue_id
+                ? GoodsIssue::query()->whereKey($locked->goods_issue_id)->first()
+                : null;
+
+            $oldValues = $locked->only(['visit_number', 'employee_name', 'department', 'complaint']);
+            $locked->items()->delete();
+            $locked->delete();
+
+            if ($issue) {
+                $this->goodsIssueService->deleteDraft($issue, $actor);
+            }
+
+            $this->auditLogger->log(
+                event: 'patient_visit.deleted',
+                auditable: $locked,
+                oldValues: $oldValues,
+                actor: $actor,
+            );
+        });
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $items
+     */
+    private function createAndPostIssue(
+        Carbon $visitDate,
+        string $visitNumber,
+        string $employeeName,
+        ?string $department,
+        string $complaint,
+        array $items,
+        User $actor,
+    ): GoodsIssue {
+        $recipientLabel = $department ? "{$employeeName} ({$department})" : $employeeName;
+
+        $draft = $this->goodsIssueService->createDraft([
+            'issue_date' => $visitDate->toDateString(),
+            'issue_type' => IssueType::CLINIC_USE->value,
+            'recipient_unit' => $recipientLabel,
+            'reference_code' => $visitNumber,
+            'notes' => "Keluhan: {$complaint}",
+            'items' => array_map(fn (array $line): array => [
+                'item_id' => (int) $line['item_id'],
+                'input_qty' => (float) $line['qty'],
+            ], $items),
+        ], $actor);
+
+        return $this->goodsIssueService->post($draft, $actor);
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rawItems
+     * @return array<int, array<string, mixed>>
+     */
+    private function filterPositiveItems(array $rawItems): array
+    {
+        return array_values(array_filter(
+            $rawItems,
+            fn (array $line): bool => ! empty($line['item_id']) && isset($line['qty']) && (float) $line['qty'] > 0
+        ));
+    }
+
+    private function nullableTrim(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $trimmed = trim((string) $value);
+
+        return $trimmed === '' ? null : $trimmed;
+    }
+}

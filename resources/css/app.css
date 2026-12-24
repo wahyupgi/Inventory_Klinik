@@ -1,0 +1,210 @@
+@import "tailwindcss/theme.css";
+@import "tailwindcss/utilities.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+    --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+        sans-serif;
+    --color-brand-primary: #1677ff;
+    --color-brand-secondary: #3b82f6;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans);
+    background-color: #f4f6f8;
+    color: #1f2937;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+html.dark,
+html.dark body {
+    background-color: #0b1120;
+    color: #e5e7eb;
+}
+
+#app {
+    min-height: 100vh;
+}
+
+/* Crisp, instant sidebar tab transitions */
+.ant-menu-item,
+.ant-menu-submenu-title {
+    transition-duration: 0.06s !important;
+}
+
+:root {
+    --app-tag-default-bg: #64748b;
+    --app-tag-default-color: #ffffff;
+    --app-table-header-bg: #1677ff;
+    --app-table-header-hover-bg: #0958d9;
+    --app-table-header-color: #ffffff;
+    --app-table-header-split: rgba(255, 255, 255, 0.25);
+}
+
+html.dark {
+    --app-tag-default-bg: #475569;
+    --app-tag-default-color: #f8fafc;
+    --app-table-header-bg: #1d4ed8;
+    --app-table-header-hover-bg: #1e40af;
+    --app-table-header-color: #f8fafc;
+    --app-table-header-split: rgba(255, 255, 255, 0.2);
+}
+
+/* Solid filled style for Ant Design tags */
+span.ant-tag:where(:not(.ant-tag-checkable):not(.ant-tag-has-color):not([class*='-inverse'])) {
+    color: var(--app-tag-default-color);
+    background-color: var(--app-tag-default-bg);
+    border-color: transparent;
+    font-weight: 500;
+}
+
+span.ant-tag:where(:not(.ant-tag-checkable):not(.ant-tag-has-color):not([class*='-inverse'])) a,
+span.ant-tag:where(:not(.ant-tag-checkable):not(.ant-tag-has-color):not([class*='-inverse'])) a:hover {
+    color: inherit;
+}
+
+span.ant-tag:where(:not(.ant-tag-checkable):not(.ant-tag-has-color):not([class*='-inverse'])) .ant-tag-close-icon {
+    color: rgba(255, 255, 255, 0.85);
+}
+
+span.ant-tag:where(:not(.ant-tag-checkable):not(.ant-tag-has-color):not([class*='-inverse'])) .ant-tag-close-icon:hover {
+    color: #ffffff;
+}
+
+span.ant-tag.ant-tag-default {
+    color: var(--app-tag-default-color);
+    background-color: var(--app-tag-default-bg);
+    border-color: transparent;
+}
+
+span.ant-tag.ant-tag-blue,
+span.ant-tag.ant-tag-processing {
+    color: #ffffff;
+    background-color: #1677ff;
+    border-color: transparent;
+}
+
+span.ant-tag.ant-tag-geekblue {
+    color: #ffffff;
+    background-color: #2f54eb;
+    border-color: transparent;
+}
+
+span.ant-tag.ant-tag-cyan {
+    color: #ffffff;
+    background-color: #0891b2;
+    border-color: transparent;
+}
+
+span.ant-tag.ant-tag-purple {
+    color: #ffffff;
+    background-color: #722ed1;
+    border-color: transparent;
+}
+
+span.ant-tag.ant-tag-green,
+span.ant-tag.ant-tag-success {
+    color: #ffffff;
+    background-color: #16a34a;
+    border-color: transparent;
+}
+
+span.ant-tag.ant-tag-red,
+span.ant-tag.ant-tag-error {
+    color: #ffffff;
+    background-color: #dc2626;
+    border-color: transparent;
+}
+
+span.ant-tag.ant-tag-orange {
+    color: #ffffff;
+    background-color: #ea580c;
+    border-color: transparent;
+}
+
+span.ant-tag.ant-tag-warning {
+    color: #ffffff;
+    background-color: #d97706;
+    border-color: transparent;
+}
+
+span.ant-tag.ant-tag-volcano {
+    color: #ffffff;
+    background-color: #d4380d;
+    border-color: transparent;
+}
+
+span.ant-tag.ant-tag-gold,
+span.ant-tag.ant-tag-yellow {
+    color: #ffffff;
+    background-color: #ca8a04;
+    border-color: transparent;
+}
+
+span.ant-tag.ant-tag-lime {
+    color: #ffffff;
+    background-color: #65a30d;
+    border-color: transparent;
+}
+
+span.ant-tag.ant-tag-magenta {
+    color: #ffffff;
+    background-color: #c41d7f;
+    border-color: transparent;
+}
+
+span.ant-tag.ant-tag-pink {
+    color: #ffffff;
+    background-color: #db2777;
+    border-color: transparent;
+}
+
+/* Solid blue style for Ant Design table headers */
+.ant-table-wrapper .ant-table .ant-table-thead > tr > th,
+.ant-table-wrapper .ant-table .ant-table-thead > tr > td {
+    color: var(--app-table-header-color);
+    background-color: var(--app-table-header-bg);
+    border-bottom-color: var(--app-table-header-bg);
+}
+
+.ant-table-wrapper .ant-table .ant-table-thead > tr > th:not(:last-child):not(.ant-table-selection-column):not(.ant-table-row-expand-icon-cell):not([colspan])::before {
+    background-color: var(--app-table-header-split);
+}
+
+.ant-table-wrapper .ant-table .ant-table-thead > tr > th.ant-table-column-has-sorters:hover,
+.ant-table-wrapper .ant-table .ant-table-thead > tr > th.ant-table-column-has-sorters.ant-table-cell-fix-left:hover,
+.ant-table-wrapper .ant-table .ant-table-thead > tr > th.ant-table-column-has-sorters.ant-table-cell-fix-right:hover,
+.ant-table-wrapper .ant-table .ant-table-thead > tr > th.ant-table-column-sort {
+    background-color: var(--app-table-header-hover-bg);
+}
+
+.ant-table-wrapper .ant-table .ant-table-thead > tr > th.ant-table-column-has-sorters:focus-visible {
+    color: var(--app-table-header-color);
+}
+
+.ant-table-wrapper .ant-table .ant-table-thead .ant-table-column-sorter {
+    color: rgba(255, 255, 255, 0.45);
+}
+
+.ant-table-wrapper .ant-table .ant-table-thead .ant-table-column-sorters:hover .ant-table-column-sorter {
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.ant-table-wrapper .ant-table .ant-table-thead .ant-table-column-sorter-up.active,
+.ant-table-wrapper .ant-table .ant-table-thead .ant-table-column-sorter-down.active {
+    color: #ffffff;
+}
+
+.ant-table-wrapper .ant-table .ant-table-thead .ant-table-filter-trigger {
+    color: rgba(255, 255, 255, 0.75);
+}
+
+.ant-table-wrapper .ant-table .ant-table-thead .ant-table-filter-trigger:hover,
+.ant-table-wrapper .ant-table .ant-table-thead .ant-table-filter-trigger.active {
+    color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.16);
+}

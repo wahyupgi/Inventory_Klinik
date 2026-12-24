@@ -1,0 +1,150 @@
+<?php
+
+namespace App\Http\Controllers\Settings;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Settings\UpdateSystemSettingsRequest;
+use App\Models\ItemCategory;
+use App\Models\SystemSetting;
+use App\Models\Unit;
+use App\Models\User;
+use App\Services\Audit\AuditLogger;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class SystemSettingController extends Controller
+{
+    public function __construct(
+        private readonly AuditLogger $auditLogger,
+    ) {}
+
+    public function edit(): Response
+    {
+        Gate::authorize('viewAny', SystemSetting::class);
+
+        $settings = [
+            'clinic_name' => (string) SystemSetting::getValue('clinic_name', 'Klinik Pabrik'),
+            'clinic_timezone' => (string) SystemSetting::getValue('clinic_timezone', 'Asia/Jakarta'),
+            'expiry_critical_days' => (int) SystemSetting::getValue('expiry_critical_days', 30),
+            'expiry_warning_days' => (int) SystemSetting::getValue('expiry_warning_days', 60),
+            'expiry_notice_days' => (int) SystemSetting::getValue('expiry_notice_days', 90),
+            'dead_stock_days' => (int) SystemSetting::getValue('dead_stock_days', 90),
+            'unit_cost_optional' => (bool) SystemSetting::getValue('unit_cost_optional', true),
+            'currency' => (string) SystemSetting::getValue('currency', 'IDR'),
+            'prefix_goods_receipt' => (string) SystemSetting::getValue('prefix_goods_receipt', 'GR'),
+            'prefix_goods_issue' => (string) SystemSetting::getValue('prefix_goods_issue', 'GI'),
+            'prefix_stock_opname' => (string) SystemSetting::getValue('prefix_stock_opname', 'SO'),
+            'prefix_purchase_request' => (string) SystemSetting::getValue('prefix_purchase_request', 'PR'),
+            'p3k_check_interval_days' => (int) SystemSetting::getValue('p3k_check_interval_days', 30),
+        ];
+
+        $timezones = [
+            ['label' => 'Asia/Jakarta (WIB)', 'value' => 'Asia/Jakarta'],
+            ['label' => 'Asia/Makassar (WITA)', 'value' => 'Asia/Makassar'],
+            ['label' => 'Asia/Jayapura (WIT)', 'value' => 'Asia/Jayapura'],
+            ['label' => 'UTC', 'value' => 'UTC'],
+        ];
+
+        $categories = ItemCategory::query()
+            ->withCount('items')
+            ->orderBy('item_type')
+            ->orderBy('name')
+            ->get()
+            ->map(fn (ItemCategory $cat) => [
+                'id' => $cat->id,
+                'code' => $cat->code,
+                'name' => $cat->name,
+                'item_type' => $cat->item_type->value,
+                'item_type_label' => $cat->item_type->label(),
+                'description' => $cat->description,
+                'is_active' => $cat->is_active,
+                'items_count' => (int) $cat->items_count,
+            ])
+            ->all();
+
+        $units = Unit::query()
+            ->withCount('items')
+            ->orderBy('name')
+            ->get()
+            ->map(fn (Unit $unit) => [
+                'id' => $unit->id,
+                'code' => $unit->code,
+                'name' => $unit->name,
+                'allow_decimal' => $unit->allow_decimal,
+                'is_active' => $unit->is_active,
+                'items_count' => (int) $unit->items_count,
+            ])
+            ->all();
+
+        return Inertia::render('Settings/Index', [
+            'settings' => $settings,
+            'timezones' => $timezones,
+            'categories' => $categories,
+            'units' => $units,
+        ]);
+    }
+
+    public function update(UpdateSystemSettingsRequest $request): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $validated = $request->validated();
+
+        $meta = [
+            'clinic_name' => ['group' => 'clinic', 'type' => 'string'],
+            'clinic_timezone' => ['group' => 'clinic', 'type' => 'string'],
+            'expiry_critical_days' => ['group' => 'inventory', 'type' => 'int'],
+            'expiry_warning_days' => ['group' => 'inventory', 'type' => 'int'],
+            'expiry_notice_days' => ['group' => 'inventory', 'type' => 'int'],
+            'dead_stock_days' => ['group' => 'inventory', 'type' => 'int'],
+            'unit_cost_optional' => ['group' => 'inventory', 'type' => 'bool'],
+            'currency' => ['group' => 'inventory', 'type' => 'string'],
+            'prefix_goods_receipt' => ['group' => 'numbering', 'type' => 'string'],
+            'prefix_goods_issue' => ['group' => 'numbering', 'type' => 'string'],
+            'prefix_stock_opname' => ['group' => 'numbering', 'type' => 'string'],
+            'prefix_purchase_request' => ['group' => 'numbering', 'type' => 'string'],
+            'p3k_check_interval_days' => ['group' => 'p3k', 'type' => 'int'],
+        ];
+
+        if (! array_key_exists('expiry_notice_days', $validated) && array_key_exists('expiry_warning_days', $validated)) {
+            $currentNotice = (int) SystemSetting::getValue('expiry_notice_days', 90);
+            $newWarning = (int) $validated['expiry_warning_days'];
+            if ($currentNotice <= $newWarning) {
+                $validated['expiry_notice_days'] = min(1095, $newWarning + 30);
+            }
+        }
+
+        DB::transaction(function () use ($validated, $meta, $actor): void {
+            $oldValues = [];
+            $newValues = [];
+
+            foreach ($validated as $key => $value) {
+                $oldValues[$key] = SystemSetting::getValue($key);
+                $stringValue = is_bool($value) ? ($value ? 'true' : 'false') : (string) $value;
+
+                SystemSetting::query()->updateOrCreate(
+                    ['key' => $key],
+                    [
+                        'group' => $meta[$key]['group'] ?? 'general',
+                        'value' => $stringValue,
+                        'type' => $meta[$key]['type'] ?? 'string',
+                    ]
+                );
+
+                $newValues[$key] = $value;
+            }
+
+            $this->auditLogger->log(
+                event: 'settings.updated',
+                oldValues: $oldValues,
+                newValues: $newValues,
+                actor: $actor,
+            );
+        });
+
+        return back()->with('success', 'Pengaturan sistem berhasil disimpan.');
+    }
+}
