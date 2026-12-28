@@ -2,11 +2,13 @@
 
 namespace App\Services\Analytics;
 
-use App\Enums\MovementType;
+use App\Enums\DocumentStatus;
 use App\Models\FirstAidKitInspection;
+use App\Models\GoodsIssueItem;
+use App\Models\GoodsReceiptItem;
 use App\Models\PatientVisit;
-use App\Models\StockMovement;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class KpiPeriodService
 {
@@ -82,30 +84,49 @@ class KpiPeriodService
         }
 
         if ($warehouseId) {
-            $movementsInYear = StockMovement::query()
-                ->where('warehouse_id', $warehouseId)
-                ->whereDate('moved_at', '>=', $yearStartStr)
-                ->whereDate('moved_at', '<=', $yearEndStr)
-                ->whereIn('movement_type', [
-                    MovementType::RECEIPT->value,
-                    MovementType::ISSUE->value,
-                    MovementType::RETURN_OUT->value,
+            $receiptRows = GoodsReceiptItem::query()
+                ->join('goods_receipts', 'goods_receipts.id', '=', 'goods_receipt_items.goods_receipt_id')
+                ->where('goods_receipts.warehouse_id', $warehouseId)
+                ->where('goods_receipts.status', DocumentStatus::POSTED->value)
+                ->whereDate('goods_receipts.receipt_date', '>=', $yearStartStr)
+                ->whereDate('goods_receipts.receipt_date', '<=', $yearEndStr)
+                ->select([
+                    'goods_receipts.receipt_date',
+                    DB::raw('SUM(goods_receipt_items.base_qty) as total_qty'),
                 ])
-                ->get(['moved_at', 'movement_type', 'qty_change']);
+                ->groupBy('goods_receipts.receipt_date')
+                ->get();
 
-            foreach ($movementsInYear as $movement) {
-                if (! $movement->moved_at) {
+            foreach ($receiptRows as $row) {
+                if (! $row->receipt_date) {
                     continue;
                 }
-                $monthNum = (int) Carbon::parse($movement->moved_at)->month;
-                if (! isset($monthlyBuckets[$monthNum])) {
+                $monthNum = (int) Carbon::parse((string) $row->receipt_date)->month;
+                if (isset($monthlyBuckets[$monthNum])) {
+                    $monthlyBuckets[$monthNum]['stock_in'] += (float) $row->total_qty;
+                }
+            }
+
+            $issueRows = GoodsIssueItem::query()
+                ->join('goods_issues', 'goods_issues.id', '=', 'goods_issue_items.goods_issue_id')
+                ->where('goods_issues.warehouse_id', $warehouseId)
+                ->where('goods_issues.status', DocumentStatus::POSTED->value)
+                ->whereDate('goods_issues.issue_date', '>=', $yearStartStr)
+                ->whereDate('goods_issues.issue_date', '<=', $yearEndStr)
+                ->select([
+                    'goods_issues.issue_date',
+                    DB::raw('SUM(goods_issue_items.base_qty) as total_qty'),
+                ])
+                ->groupBy('goods_issues.issue_date')
+                ->get();
+
+            foreach ($issueRows as $row) {
+                if (! $row->issue_date) {
                     continue;
                 }
-                $change = (float) $movement->qty_change;
-                if ($movement->movement_type === MovementType::RECEIPT && $change > 0) {
-                    $monthlyBuckets[$monthNum]['stock_in'] += $change;
-                } elseif (in_array($movement->movement_type, [MovementType::ISSUE, MovementType::RETURN_OUT], true)) {
-                    $monthlyBuckets[$monthNum]['stock_out'] += abs($change);
+                $monthNum = (int) Carbon::parse((string) $row->issue_date)->month;
+                if (isset($monthlyBuckets[$monthNum])) {
+                    $monthlyBuckets[$monthNum]['stock_out'] += (float) $row->total_qty;
                 }
             }
         }

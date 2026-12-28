@@ -8,7 +8,9 @@ use App\Enums\IssueType;
 use App\Models\FirstAidKit;
 use App\Models\FirstAidKitItem;
 use App\Models\GoodsIssue;
+use App\Models\GoodsIssueItem;
 use App\Models\GoodsReceipt;
+use App\Models\GoodsReceiptItem;
 use App\Models\Item;
 use App\Models\ItemBatch;
 use App\Models\PatientVisit;
@@ -101,33 +103,62 @@ class ClinicReportBuilder
             ->with(['category:id,name', 'baseUnit:id,code']);
 
         if ($period !== null) {
-            $monthFlowSubquery = StockMovement::query()
+            $monthInSubquery = GoodsReceiptItem::query()
+                ->join('goods_receipts', 'goods_receipts.id', '=', 'goods_receipt_items.goods_receipt_id')
+                ->where('goods_receipts.warehouse_id', $warehouseId)
+                ->where('goods_receipts.status', DocumentStatus::POSTED->value)
+                ->whereDate('goods_receipts.receipt_date', '>=', $period['start_date'])
+                ->whereDate('goods_receipts.receipt_date', '<=', $period['end_date'])
                 ->select([
-                    'item_id',
-                    DB::raw('COALESCE(SUM(CASE WHEN qty_change > 0 THEN qty_change ELSE 0 END), 0) as month_in'),
-                    DB::raw('COALESCE(SUM(CASE WHEN qty_change < 0 THEN ABS(qty_change) ELSE 0 END), 0) as month_out'),
+                    'goods_receipt_items.item_id',
+                    DB::raw('COALESCE(SUM(goods_receipt_items.base_qty), 0) as month_in'),
                 ])
-                ->where('warehouse_id', $warehouseId)
-                ->whereDate('moved_at', '>=', $period['start_date'])
-                ->whereDate('moved_at', '<=', $period['end_date'])
-                ->groupBy('item_id');
+                ->groupBy('goods_receipt_items.item_id');
 
-            $afterMonthSubquery = StockMovement::query()
+            $monthOutSubquery = GoodsIssueItem::query()
+                ->join('goods_issues', 'goods_issues.id', '=', 'goods_issue_items.goods_issue_id')
+                ->where('goods_issues.warehouse_id', $warehouseId)
+                ->where('goods_issues.status', DocumentStatus::POSTED->value)
+                ->whereDate('goods_issues.issue_date', '>=', $period['start_date'])
+                ->whereDate('goods_issues.issue_date', '<=', $period['end_date'])
                 ->select([
-                    'item_id',
-                    DB::raw('COALESCE(SUM(qty_change), 0) as after_net_change'),
+                    'goods_issue_items.item_id',
+                    DB::raw('COALESCE(SUM(goods_issue_items.base_qty), 0) as month_out'),
                 ])
-                ->where('warehouse_id', $warehouseId)
-                ->whereDate('moved_at', '>', $period['end_date'])
-                ->groupBy('item_id');
+                ->groupBy('goods_issue_items.item_id');
+
+            $afterInSubquery = GoodsReceiptItem::query()
+                ->join('goods_receipts', 'goods_receipts.id', '=', 'goods_receipt_items.goods_receipt_id')
+                ->where('goods_receipts.warehouse_id', $warehouseId)
+                ->where('goods_receipts.status', DocumentStatus::POSTED->value)
+                ->whereDate('goods_receipts.receipt_date', '>', $period['end_date'])
+                ->select([
+                    'goods_receipt_items.item_id',
+                    DB::raw('COALESCE(SUM(goods_receipt_items.base_qty), 0) as after_in'),
+                ])
+                ->groupBy('goods_receipt_items.item_id');
+
+            $afterOutSubquery = GoodsIssueItem::query()
+                ->join('goods_issues', 'goods_issues.id', '=', 'goods_issue_items.goods_issue_id')
+                ->where('goods_issues.warehouse_id', $warehouseId)
+                ->where('goods_issues.status', DocumentStatus::POSTED->value)
+                ->whereDate('goods_issues.issue_date', '>', $period['end_date'])
+                ->select([
+                    'goods_issue_items.item_id',
+                    DB::raw('COALESCE(SUM(goods_issue_items.base_qty), 0) as after_out'),
+                ])
+                ->groupBy('goods_issue_items.item_id');
 
             $query->addSelect([
-                DB::raw('COALESCE(mf.month_in, 0) as month_in'),
-                DB::raw('COALESCE(mf.month_out, 0) as month_out'),
-                DB::raw('COALESCE(am.after_net_change, 0) as after_net_change'),
+                DB::raw('COALESCE(mi.month_in, 0) as month_in'),
+                DB::raw('COALESCE(mo.month_out, 0) as month_out'),
+                DB::raw('COALESCE(ai.after_in, 0) as after_in'),
+                DB::raw('COALESCE(ao.after_out, 0) as after_out'),
             ])
-                ->leftJoinSub($monthFlowSubquery, 'mf', 'mf.item_id', '=', 'items.id')
-                ->leftJoinSub($afterMonthSubquery, 'am', 'am.item_id', '=', 'items.id');
+                ->leftJoinSub($monthInSubquery, 'mi', 'mi.item_id', '=', 'items.id')
+                ->leftJoinSub($monthOutSubquery, 'mo', 'mo.item_id', '=', 'items.id')
+                ->leftJoinSub($afterInSubquery, 'ai', 'ai.item_id', '=', 'items.id')
+                ->leftJoinSub($afterOutSubquery, 'ao', 'ao.item_id', '=', 'items.id');
         }
 
         if ($search !== '') {
@@ -161,7 +192,9 @@ class ClinicReportBuilder
             $isCurrentOrFutureMonth = $period['end']->gte(today());
             $computedItems = $items->map(function (Item $item) use ($isCurrentOrFutureMonth): array {
                 $currentStock = (float) ($item->getAttribute('total_stock') ?? 0);
-                $afterNet = (float) ($item->getAttribute('after_net_change') ?? 0);
+                $afterIn = (float) ($item->getAttribute('after_in') ?? 0);
+                $afterOut = (float) ($item->getAttribute('after_out') ?? 0);
+                $afterNet = $afterIn - $afterOut;
                 $monthIn = (float) ($item->getAttribute('month_in') ?? 0);
                 $monthOut = (float) ($item->getAttribute('month_out') ?? 0);
                 $closingStock = $isCurrentOrFutureMonth ? $currentStock : max(0.0, $currentStock - $afterNet);

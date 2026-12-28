@@ -3,16 +3,18 @@
 namespace App\Http\Controllers;
 
 use App\Enums\BatchStatus;
-use App\Enums\MovementType;
+use App\Enums\DocumentStatus;
+use App\Enums\IssueType;
 use App\Models\AuditLog;
 use App\Models\FirstAidKit;
 use App\Models\FirstAidKitInspection;
 use App\Models\FirstAidKitItem;
+use App\Models\GoodsIssueItem;
+use App\Models\GoodsReceiptItem;
 use App\Models\Item;
 use App\Models\ItemBatch;
 use App\Models\PatientVisit;
 use App\Models\StockBalance;
-use App\Models\StockMovement;
 use App\Models\StorageLocation;
 use App\Models\SystemSetting;
 use App\Models\Warehouse;
@@ -277,31 +279,50 @@ class DashboardController extends Controller
             }
 
             if ($warehouseId) {
-                $movementsInRange = StockMovement::query()
-                    ->where('warehouse_id', $warehouseId)
-                    ->whereDate('moved_at', '>=', $startDateStr)
-                    ->whereDate('moved_at', '<=', $endDateStr)
-                    ->whereIn('movement_type', [
-                        MovementType::RECEIPT->value,
-                        MovementType::ISSUE->value,
-                        MovementType::RETURN_OUT->value,
+                $receiptRows = GoodsReceiptItem::query()
+                    ->join('goods_receipts', 'goods_receipts.id', '=', 'goods_receipt_items.goods_receipt_id')
+                    ->where('goods_receipts.warehouse_id', $warehouseId)
+                    ->where('goods_receipts.status', DocumentStatus::POSTED->value)
+                    ->whereDate('goods_receipts.receipt_date', '>=', $startDateStr)
+                    ->whereDate('goods_receipts.receipt_date', '<=', $endDateStr)
+                    ->select([
+                        'goods_receipts.receipt_date',
+                        DB::raw('SUM(goods_receipt_items.base_qty) as total_qty'),
                     ])
-                    ->get(['moved_at', 'movement_type', 'qty_change']);
+                    ->groupBy('goods_receipts.receipt_date')
+                    ->get();
 
-                foreach ($movementsInRange as $movement) {
-                    $key = $movement->moved_at ? Carbon::parse($movement->moved_at)->toDateString() : null;
+                foreach ($receiptRows as $row) {
+                    $key = $row->receipt_date ? Carbon::parse((string) $row->receipt_date)->toDateString() : null;
                     if ($key === null || ! array_key_exists($key, $stockInMap)) {
                         continue;
                     }
-                    $change = (float) $movement->qty_change;
-                    if ($movement->movement_type === MovementType::RECEIPT && $change > 0) {
-                        $stockInMap[$key] += $change;
-                        $stockInInPeriod += $change;
-                    } elseif (in_array($movement->movement_type, [MovementType::ISSUE, MovementType::RETURN_OUT], true)) {
-                        $absChange = abs($change);
-                        $stockOutMap[$key] += $absChange;
-                        $stockOutInPeriod += $absChange;
+                    $qty = (float) $row->total_qty;
+                    $stockInMap[$key] += $qty;
+                    $stockInInPeriod += $qty;
+                }
+
+                $issueRows = GoodsIssueItem::query()
+                    ->join('goods_issues', 'goods_issues.id', '=', 'goods_issue_items.goods_issue_id')
+                    ->where('goods_issues.warehouse_id', $warehouseId)
+                    ->where('goods_issues.status', DocumentStatus::POSTED->value)
+                    ->whereDate('goods_issues.issue_date', '>=', $startDateStr)
+                    ->whereDate('goods_issues.issue_date', '<=', $endDateStr)
+                    ->select([
+                        'goods_issues.issue_date',
+                        DB::raw('SUM(goods_issue_items.base_qty) as total_qty'),
+                    ])
+                    ->groupBy('goods_issues.issue_date')
+                    ->get();
+
+                foreach ($issueRows as $row) {
+                    $key = $row->issue_date ? Carbon::parse((string) $row->issue_date)->toDateString() : null;
+                    if ($key === null || ! array_key_exists($key, $stockOutMap)) {
+                        continue;
                     }
+                    $qty = (float) $row->total_qty;
+                    $stockOutMap[$key] += $qty;
+                    $stockOutInPeriod += $qty;
                 }
             }
 
@@ -341,14 +362,16 @@ class DashboardController extends Controller
         // Chart 3: Top 5 medicines used in active period
         $topMedicines = [];
         if ($warehouseId) {
-            $topRows = StockMovement::query()
-                ->join('items', 'items.id', '=', 'stock_movements.item_id')
+            $topRows = GoodsIssueItem::query()
+                ->join('goods_issues', 'goods_issues.id', '=', 'goods_issue_items.goods_issue_id')
+                ->join('items', 'items.id', '=', 'goods_issue_items.item_id')
                 ->leftJoin('units', 'units.id', '=', 'items.base_unit_id')
-                ->where('stock_movements.warehouse_id', $warehouseId)
-                ->where('stock_movements.movement_type', MovementType::ISSUE->value)
-                ->whereDate('stock_movements.moved_at', '>=', $startDateStr)
-                ->whereDate('stock_movements.moved_at', '<=', $endDateStr)
-                ->selectRaw('items.name as item_name, COALESCE(units.code, \'\') as unit_code, SUM(ABS(stock_movements.qty_change)) as total_qty')
+                ->where('goods_issues.warehouse_id', $warehouseId)
+                ->where('goods_issues.status', DocumentStatus::POSTED->value)
+                ->where('goods_issues.issue_type', '!=', IssueType::RETURN_SUPPLIER->value)
+                ->whereDate('goods_issues.issue_date', '>=', $startDateStr)
+                ->whereDate('goods_issues.issue_date', '<=', $endDateStr)
+                ->selectRaw("items.name as item_name, COALESCE(units.code, '') as unit_code, SUM(goods_issue_items.base_qty) as total_qty")
                 ->groupBy('items.id', 'items.name', 'units.code')
                 ->orderByDesc('total_qty')
                 ->limit(5)
