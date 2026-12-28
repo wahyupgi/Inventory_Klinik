@@ -116,6 +116,129 @@ html.theme-transitioning *::after {
     }
 }
 
+/* Auth split-screen & form micro-interaction animations */
+@keyframes auth-reveal-up {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 10px, 0);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+.auth-reveal-item {
+    animation: auth-reveal-up 380ms cubic-bezier(0.22, 1, 0.36, 1)
+        calc(var(--stagger, 0) * 55ms) both;
+}
+
+@keyframes auth-mask-up {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 105%, 0);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+.auth-mask-line {
+    animation: auth-mask-up 480ms cubic-bezier(0.22, 1, 0.36, 1) var(--mask-delay, 0ms) both;
+}
+
+@keyframes auth-form-shake {
+    0%,
+    100% {
+        transform: translate3d(0, 0, 0);
+    }
+    20% {
+        transform: translate3d(-5px, 0, 0);
+    }
+    40% {
+        transform: translate3d(5px, 0, 0);
+    }
+    60% {
+        transform: translate3d(-3px, 0, 0);
+    }
+    80% {
+        transform: translate3d(2px, 0, 0);
+    }
+}
+
+.auth-form-shake {
+    animation: auth-form-shake 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes auth-progress-sweep {
+    0% {
+        transform: translate3d(-100%, 0, 0);
+    }
+    100% {
+        transform: translate3d(260%, 0, 0);
+    }
+}
+
+.auth-progress-sweep {
+    animation: auth-progress-sweep 1150ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.auth-alert-enter-active,
+.auth-alert-leave-active {
+    transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.auth-alert-enter-from,
+.auth-alert-leave-to {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0);
+}
+
+.auth-submit-btn {
+    position: relative;
+    overflow: hidden;
+}
+
+.auth-submit-btn::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+        110deg,
+        transparent 25%,
+        rgba(255, 255, 255, 0.22) 50%,
+        transparent 75%
+    );
+    transform: translate3d(-110%, 0, 0);
+    transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.auth-submit-btn:not(:disabled):not(.ant-btn-loading):hover::after {
+    transform: translate3d(110%, 0, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .auth-reveal-item,
+    .auth-mask-line,
+    .auth-form-shake,
+    .auth-progress-sweep {
+        animation: none !important;
+    }
+
+    .auth-alert-enter-active,
+    .auth-alert-leave-active,
+    .auth-submit-btn::after {
+        transition: none !important;
+    }
+
+    .auth-submit-btn::after {
+        display: none;
+    }
+}
+
 #app {
     min-height: 100vh;
 }
@@ -302,6 +425,10 @@ html.theme-transitioning *::after {
 
 :root {
     --app-sidebar-bg: linear-gradient(180deg, #07609a 0%, #054672 100%);
+    --app-auth-stage-bg: linear-gradient(155deg, #0868a6 0%, #07609a 48%, #043b61 100%);
+    --app-auth-stage-grid: rgba(255, 255, 255, 0.055);
+    --app-auth-stage-border: rgba(4, 59, 97, 0.18);
+    --app-auth-mobile-banner-bg: linear-gradient(145deg, #0868a6 0%, #07609a 52%, #054672 100%);
     --app-sidebar-border: rgba(255, 255, 255, 0.14);
     --app-sidebar-text: rgba(240, 249, 255, 0.9);
     --app-sidebar-icon: rgba(186, 230, 253, 0.9);
@@ -322,6 +449,10 @@ html.theme-transitioning *::after {
 
 html.dark {
     --app-sidebar-bg: linear-gradient(180deg, #0a2239 0%, #071728 100%);
+    --app-auth-stage-bg: linear-gradient(155deg, #0a2239 0%, #071728 55%, #040e1a 100%);
+    --app-auth-stage-grid: rgba(148, 163, 184, 0.07);
+    --app-auth-stage-border: rgba(148, 163, 184, 0.16);
+    --app-auth-mobile-banner-bg: linear-gradient(145deg, #0a2239 0%, #071728 60%, #05101d 100%);
     --app-sidebar-border: rgba(148, 163, 184, 0.14);
     --app-sidebar-text: rgba(226, 232, 240, 0.88);
     --app-sidebar-icon: rgba(148, 197, 238, 0.84);
