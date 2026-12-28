@@ -41,6 +41,7 @@ class ClinicReportBuilder
      *     report_type: string,
      *     title: string,
      *     subtitle: string,
+     *     period_label: string|null,
      *     file_prefix: string,
      *     orientation: 'portrait'|'landscape',
      *     summary: array<int, array{label: string, value: string}>,
@@ -51,8 +52,8 @@ class ClinicReportBuilder
     {
         return match ($type) {
             'stocks' => $this->buildStocksReport($request),
-            'low_stock' => $this->buildLowStockReport(),
-            'expiry' => $this->buildExpiryReport(),
+            'low_stock' => $this->buildLowStockReport($request),
+            'expiry' => $this->buildExpiryReport($request),
             'movements' => $this->buildMovementsReport($request),
             'goods_receipts' => $this->buildGoodsReceiptsReport($request),
             'goods_issues' => $this->buildGoodsIssuesReport($request),
@@ -69,6 +70,7 @@ class ClinicReportBuilder
         $warehouse = Warehouse::defaultActive();
         $warehouseId = $warehouse?->id ?? 0;
         $todayStr = today()->toDateString();
+        $period = $this->resolveMonthPeriod($request);
         $search = trim((string) $request->input('search', ''));
         $categoryId = $request->input('category_id');
         $stockStatus = (string) $request->input('stock_status', 'all');
@@ -98,6 +100,36 @@ class ClinicReportBuilder
             ->leftJoinSub($batchSubquery, 'ib', 'ib.item_id', '=', 'items.id')
             ->with(['category:id,name', 'baseUnit:id,code']);
 
+        if ($period !== null) {
+            $monthFlowSubquery = StockMovement::query()
+                ->select([
+                    'item_id',
+                    DB::raw('COALESCE(SUM(CASE WHEN qty_change > 0 THEN qty_change ELSE 0 END), 0) as month_in'),
+                    DB::raw('COALESCE(SUM(CASE WHEN qty_change < 0 THEN ABS(qty_change) ELSE 0 END), 0) as month_out'),
+                ])
+                ->where('warehouse_id', $warehouseId)
+                ->whereDate('moved_at', '>=', $period['start_date'])
+                ->whereDate('moved_at', '<=', $period['end_date'])
+                ->groupBy('item_id');
+
+            $afterMonthSubquery = StockMovement::query()
+                ->select([
+                    'item_id',
+                    DB::raw('COALESCE(SUM(qty_change), 0) as after_net_change'),
+                ])
+                ->where('warehouse_id', $warehouseId)
+                ->whereDate('moved_at', '>', $period['end_date'])
+                ->groupBy('item_id');
+
+            $query->addSelect([
+                DB::raw('COALESCE(mf.month_in, 0) as month_in'),
+                DB::raw('COALESCE(mf.month_out, 0) as month_out'),
+                DB::raw('COALESCE(am.after_net_change, 0) as after_net_change'),
+            ])
+                ->leftJoinSub($monthFlowSubquery, 'mf', 'mf.item_id', '=', 'items.id')
+                ->leftJoinSub($afterMonthSubquery, 'am', 'am.item_id', '=', 'items.id');
+        }
+
         if ($search !== '') {
             $pattern = '%'.mb_strtolower($search).'%';
             $query->where(function ($q) use ($pattern): void {
@@ -110,18 +142,114 @@ class ClinicReportBuilder
             $query->where('items.category_id', (int) $categoryId);
         }
 
-        match ($stockStatus) {
-            'available' => $query->whereRaw('COALESCE(sb.total_stock, 0) > 0'),
-            'low' => $query->whereRaw('items.min_stock > 0 AND COALESCE(sb.total_stock, 0) > 0 AND COALESCE(sb.total_stock, 0) <= items.min_stock'),
-            'out_of_stock' => $query->whereRaw('COALESCE(sb.total_stock, 0) <= 0'),
-            'needs_restock' => $query->where(function ($q): void {
-                $q->whereRaw('COALESCE(sb.total_stock, 0) <= 0')
-                    ->orWhereRaw('items.min_stock > 0 AND COALESCE(sb.total_stock, 0) <= items.min_stock');
-            }),
-            default => null,
-        };
+        if ($period === null) {
+            match ($stockStatus) {
+                'available' => $query->whereRaw('COALESCE(sb.total_stock, 0) > 0'),
+                'low' => $query->whereRaw('items.min_stock > 0 AND COALESCE(sb.total_stock, 0) > 0 AND COALESCE(sb.total_stock, 0) <= items.min_stock'),
+                'out_of_stock' => $query->whereRaw('COALESCE(sb.total_stock, 0) <= 0'),
+                'needs_restock' => $query->where(function ($q): void {
+                    $q->whereRaw('COALESCE(sb.total_stock, 0) <= 0')
+                        ->orWhereRaw('items.min_stock > 0 AND COALESCE(sb.total_stock, 0) <= items.min_stock');
+                }),
+                default => null,
+            };
+        }
 
         $items = $query->orderBy('items.name')->get();
+
+        if ($period !== null) {
+            $isCurrentOrFutureMonth = $period['end']->gte(today());
+            $computedItems = $items->map(function (Item $item) use ($isCurrentOrFutureMonth): array {
+                $currentStock = (float) ($item->getAttribute('total_stock') ?? 0);
+                $afterNet = (float) ($item->getAttribute('after_net_change') ?? 0);
+                $monthIn = (float) ($item->getAttribute('month_in') ?? 0);
+                $monthOut = (float) ($item->getAttribute('month_out') ?? 0);
+                $closingStock = $isCurrentOrFutureMonth ? $currentStock : max(0.0, $currentStock - $afterNet);
+                $openingStock = max(0.0, $closingStock - $monthIn + $monthOut);
+
+                return [
+                    'item' => $item,
+                    'opening' => $openingStock,
+                    'in' => $monthIn,
+                    'out' => $monthOut,
+                    'closing' => $closingStock,
+                    'min' => (float) $item->min_stock,
+                ];
+            })->filter(function (array $entry) use ($stockStatus): bool {
+                $closing = $entry['closing'];
+                $min = $entry['min'];
+
+                return match ($stockStatus) {
+                    'available' => $closing > 0,
+                    'low' => $min > 0 && $closing > 0 && $closing <= $min,
+                    'out_of_stock' => $closing <= 0,
+                    'needs_restock' => $closing <= 0 || ($min > 0 && $closing <= $min),
+                    default => true,
+                };
+            })->values();
+
+            $lowCount = 0;
+            $totalMonthIn = 0.0;
+            $totalMonthOut = 0.0;
+
+            $rows = $computedItems->map(function (array $entry, int $idx) use (&$lowCount, &$totalMonthIn, &$totalMonthOut): array {
+                /** @var Item $item */
+                $item = $entry['item'];
+                $closing = $entry['closing'];
+                $min = $entry['min'];
+                $totalMonthIn += $entry['in'];
+                $totalMonthOut += $entry['out'];
+
+                if ($closing <= 0) {
+                    $status = 'Habis';
+                    $lowCount++;
+                } elseif ($min > 0 && $closing <= $min) {
+                    $status = 'Menipis';
+                    $lowCount++;
+                } else {
+                    $status = 'Aman';
+                }
+
+                return [
+                    $idx + 1,
+                    $item->sku,
+                    $item->name,
+                    $item->category?->name ?? '-',
+                    $this->formatNumber($entry['opening']),
+                    $this->formatNumber($entry['in']),
+                    $this->formatNumber($entry['out']),
+                    $this->formatNumber($closing),
+                    $this->formatNumber($min),
+                    $item->baseUnit?->code ?? '-',
+                    $this->formatDate($item->getAttribute('nearest_expiry_date')),
+                    $status,
+                ];
+            })->all();
+
+            return [
+                'report_type' => 'stocks',
+                'title' => 'Laporan Daftar Stok Klinik',
+                'subtitle' => ($warehouse ? "Gudang: {$warehouse->name}" : 'Seluruh stok klinik aktif')." • Rekap stok awal, masuk, keluar, dan stok akhir bulan {$period['label']}",
+                'period_label' => $period['label'],
+                'file_prefix' => $this->appendPeriodToPrefix('laporan-stok-klinik', $period),
+                'orientation' => 'landscape',
+                'summary' => [
+                    ['label' => 'Total Jenis Barang', 'value' => (string) $computedItems->count()],
+                    ['label' => 'Total Masuk', 'value' => '+'.$this->formatNumber($totalMonthIn)],
+                    ['label' => 'Total Keluar', 'value' => '-'.$this->formatNumber($totalMonthOut)],
+                    ['label' => 'Habis / Menipis', 'value' => (string) $lowCount],
+                ],
+                'sheets' => [
+                    [
+                        'name' => 'Daftar Stok',
+                        'title' => "Rekap Stok Obat & Barang Klinik ({$period['label']})",
+                        'columns' => ['No', 'Kode', 'Nama Barang', 'Kategori', 'Stok Awal', 'Masuk', 'Keluar', 'Stok Akhir', 'Stok Min', 'Satuan', 'Exp Terdekat', 'Status'],
+                        'rows' => $rows,
+                    ],
+                ],
+            ];
+        }
+
         $lowCount = 0;
         $totalUnits = 0.0;
 
@@ -157,6 +285,7 @@ class ClinicReportBuilder
             'report_type' => 'stocks',
             'title' => 'Laporan Daftar Stok Klinik',
             'subtitle' => $warehouse ? "Gudang: {$warehouse->name}" : 'Seluruh stok klinik aktif',
+            'period_label' => null,
             'file_prefix' => 'laporan-stok-klinik',
             'orientation' => 'landscape',
             'summary' => [
@@ -178,8 +307,9 @@ class ClinicReportBuilder
     /**
      * @return array<string, mixed>
      */
-    private function buildLowStockReport(): array
+    private function buildLowStockReport(Request $request): array
     {
+        $period = $this->resolveMonthPeriod($request);
         $warehouse = Warehouse::defaultActive();
         $warehouseId = $warehouse?->id ?? 0;
 
@@ -220,11 +350,17 @@ class ClinicReportBuilder
             ];
         })->all();
 
+        $subtitle = 'Barang yang habis atau berada di bawah stok minimum klinik';
+        if ($period !== null) {
+            $subtitle .= ' (posisi stok saat ini)';
+        }
+
         return [
             'report_type' => 'low_stock',
             'title' => 'Daftar Pengambilan Stok ke Gudang / Pengadaan',
-            'subtitle' => 'Barang yang habis atau berada di bawah stok minimum klinik',
-            'file_prefix' => 'daftar-ambil-stok',
+            'subtitle' => $subtitle,
+            'period_label' => $period['label'] ?? null,
+            'file_prefix' => $this->appendPeriodToPrefix('daftar-ambil-stok', $period),
             'orientation' => 'portrait',
             'summary' => [
                 ['label' => 'Total Item Perlu Diambil', 'value' => (string) $items->count()],
@@ -245,8 +381,9 @@ class ClinicReportBuilder
     /**
      * @return array<string, mixed>
      */
-    private function buildExpiryReport(): array
+    private function buildExpiryReport(Request $request): array
     {
+        $period = $this->resolveMonthPeriod($request);
         $warehouse = Warehouse::defaultActive();
         $warehouseId = $warehouse?->id ?? 0;
         $settings = SystemSetting::allCached();
@@ -254,14 +391,22 @@ class ClinicReportBuilder
         $warningDays = (int) ($settings['expiry_warning_days'] ?? 60);
         $warningEndStr = today()->addDays($warningDays)->toDateString();
 
-        $batches = ItemBatch::query()
+        $query = ItemBatch::query()
             ->where('warehouse_id', $warehouseId)
             ->where('qty_remaining', '>', 0)
-            ->whereNotNull('expiry_date')
-            ->where(function ($q) use ($warningEndStr): void {
+            ->whereNotNull('expiry_date');
+
+        if ($period !== null) {
+            $query->whereDate('expiry_date', '>=', $period['start_date'])
+                ->whereDate('expiry_date', '<=', $period['end_date']);
+        } else {
+            $query->where(function ($q) use ($warningEndStr): void {
                 $q->whereRaw('DATE(expiry_date) <= ?', [$warningEndStr])
                     ->orWhere('status', BatchStatus::EXPIRED->value);
-            })
+            });
+        }
+
+        $batches = $query
             ->with(['item:id,sku,name,base_unit_id', 'item.baseUnit:id,code'])
             ->orderBy('expiry_date')
             ->orderBy('id')
@@ -296,11 +441,16 @@ class ClinicReportBuilder
             ];
         })->all();
 
+        $subtitle = $period !== null
+            ? "Menampilkan stok yang memiliki tanggal kadaluarsa pada bulan {$period['label']}"
+            : "Menampilkan stok kadaluarsa dan yang akan kadaluarsa dalam {$warningDays} hari ke depan";
+
         return [
             'report_type' => 'expiry',
             'title' => 'Laporan Peringatan Kadaluarsa',
-            'subtitle' => "Menampilkan stok kadaluarsa dan yang akan kadaluarsa dalam {$warningDays} hari ke depan",
-            'file_prefix' => 'laporan-kadaluarsa',
+            'subtitle' => $subtitle,
+            'period_label' => $period['label'] ?? null,
+            'file_prefix' => $this->appendPeriodToPrefix('laporan-kadaluarsa', $period),
             'orientation' => 'portrait',
             'summary' => [
                 ['label' => 'Total Catatan', 'value' => (string) $batches->count()],
@@ -323,11 +473,11 @@ class ClinicReportBuilder
      */
     private function buildMovementsReport(Request $request): array
     {
+        $period = $this->resolveMonthPeriod($request);
+        [$dateFrom, $dateTo] = $this->resolveDateRange($request, $period);
         $warehouse = Warehouse::defaultActive();
         $warehouseId = $warehouse?->id ?? 0;
         $search = trim((string) $request->input('search', ''));
-        $dateFrom = trim((string) $request->input('date_from', ''));
-        $dateTo = trim((string) $request->input('date_to', ''));
 
         $query = StockMovement::query()
             ->where('stock_movements.warehouse_id', $warehouseId)
@@ -351,11 +501,14 @@ class ClinicReportBuilder
             $query->whereDate('stock_movements.moved_at', '<=', $dateTo);
         }
 
-        $movements = $query
-            ->orderByDesc('stock_movements.moved_at')
-            ->orderByDesc('stock_movements.id')
-            ->limit(500)
-            ->get();
+        $query->orderByDesc('stock_movements.moved_at')
+            ->orderByDesc('stock_movements.id');
+
+        if ($period === null && $dateFrom === '' && $dateTo === '') {
+            $query->limit(500);
+        }
+
+        $movements = $query->get();
 
         $totalIn = 0.0;
         $totalOut = 0.0;
@@ -381,11 +534,16 @@ class ClinicReportBuilder
             ];
         })->all();
 
+        $subtitle = ($period !== null || $dateFrom !== '' || $dateTo !== '')
+            ? 'Seluruh pergerakan stok pada periode terpilih (masuk, keluar, isi ulang P3K, pembatalan)'
+            : 'Maksimal 500 pergerakan stok terbaru (masuk, keluar, isi ulang P3K, pembatalan)';
+
         return [
             'report_type' => 'movements',
             'title' => 'Laporan Riwayat Mutasi Stok',
-            'subtitle' => 'Maksimal 500 pergerakan stok terbaru (masuk, keluar, isi ulang P3K, pembatalan)',
-            'file_prefix' => 'riwayat-mutasi-stok',
+            'subtitle' => $subtitle,
+            'period_label' => $period['label'] ?? null,
+            'file_prefix' => $this->appendPeriodToPrefix('riwayat-mutasi-stok', $period),
             'orientation' => 'landscape',
             'summary' => [
                 ['label' => 'Total Baris Mutasi', 'value' => (string) $movements->count()],
@@ -408,12 +566,12 @@ class ClinicReportBuilder
      */
     private function buildGoodsReceiptsReport(Request $request): array
     {
+        $period = $this->resolveMonthPeriod($request);
+        [$dateFrom, $dateTo] = $this->resolveDateRange($request, $period);
         $warehouse = Warehouse::defaultActive();
         $warehouseId = $warehouse?->id ?? 0;
         $search = trim((string) $request->input('search', ''));
         $status = (string) $request->input('status', 'all');
-        $dateFrom = trim((string) $request->input('date_from', ''));
-        $dateTo = trim((string) $request->input('date_to', ''));
 
         $query = GoodsReceipt::query()
             ->where('warehouse_id', $warehouseId)
@@ -487,7 +645,8 @@ class ClinicReportBuilder
             'report_type' => 'goods_receipts',
             'title' => 'Laporan Pengambilan Stok (Gudang / Pengadaan)',
             'subtitle' => 'Riwayat obat dan barang yang diambil perawat untuk stok klinik',
-            'file_prefix' => 'laporan-ambil-stok',
+            'period_label' => $period['label'] ?? null,
+            'file_prefix' => $this->appendPeriodToPrefix('laporan-ambil-stok', $period),
             'orientation' => 'landscape',
             'summary' => [
                 ['label' => 'Jumlah Catatan', 'value' => (string) $receipts->count()],
@@ -510,13 +669,13 @@ class ClinicReportBuilder
      */
     private function buildGoodsIssuesReport(Request $request): array
     {
+        $period = $this->resolveMonthPeriod($request);
+        [$dateFrom, $dateTo] = $this->resolveDateRange($request, $period);
         $warehouse = Warehouse::defaultActive();
         $warehouseId = $warehouse?->id ?? 0;
         $search = trim((string) $request->input('search', ''));
         $issueType = (string) $request->input('issue_type', '');
         $status = (string) $request->input('status', 'all');
-        $dateFrom = trim((string) $request->input('date_from', ''));
-        $dateTo = trim((string) $request->input('date_to', ''));
 
         $query = GoodsIssue::query()
             ->where('warehouse_id', $warehouseId)
@@ -593,7 +752,8 @@ class ClinicReportBuilder
             'report_type' => 'goods_issues',
             'title' => 'Laporan Pemakaian Klinik & Barang Keluar',
             'subtitle' => 'Termasuk pemakaian pasien, isi ulang Kotak P3K, barang rusak, dan buang kadaluarsa',
-            'file_prefix' => 'laporan-pemakaian-klinik',
+            'period_label' => $period['label'] ?? null,
+            'file_prefix' => $this->appendPeriodToPrefix('laporan-pemakaian-klinik', $period),
             'orientation' => 'landscape',
             'summary' => [
                 ['label' => 'Jumlah Catatan', 'value' => (string) $issues->count()],
@@ -616,6 +776,7 @@ class ClinicReportBuilder
      */
     private function buildFirstAidKitsReport(Request $request): array
     {
+        $period = $this->resolveMonthPeriod($request);
         $kitId = $request->input('kit_id');
         $search = trim((string) $request->input('search', ''));
         $statusFilter = (string) $request->input('status', 'all');
@@ -626,8 +787,33 @@ class ClinicReportBuilder
                 'lastChecker:id,name',
                 'items.item:id,name,base_unit_id',
                 'items.item.baseUnit:id,code',
-                'inspections' => fn ($q) => $q->with('inspector:id,name')->orderByDesc('inspected_at')->orderByDesc('id')->limit(30),
-                'refills' => fn ($q) => $q->with(['refiller:id,name', 'goodsIssue:id,issue_number', 'goodsIssue.items.item:id,name,base_unit_id', 'goodsIssue.items.item.baseUnit:id,code'])->orderByDesc('refilled_at')->orderByDesc('id')->limit(30),
+                'inspections' => function ($q) use ($period): void {
+                    $q->with('inspector:id,name')
+                        ->orderByDesc('inspected_at')
+                        ->orderByDesc('id');
+                    if ($period !== null) {
+                        $q->whereDate('inspected_at', '>=', $period['start_date'])
+                            ->whereDate('inspected_at', '<=', $period['end_date']);
+                    } else {
+                        $q->limit(30);
+                    }
+                },
+                'refills' => function ($q) use ($period): void {
+                    $q->with([
+                        'refiller:id,name',
+                        'goodsIssue:id,issue_number',
+                        'goodsIssue.items.item:id,name,base_unit_id',
+                        'goodsIssue.items.item.baseUnit:id,code',
+                    ])
+                        ->orderByDesc('refilled_at')
+                        ->orderByDesc('id');
+                    if ($period !== null) {
+                        $q->whereDate('refilled_at', '>=', $period['start_date'])
+                            ->whereDate('refilled_at', '<=', $period['end_date']);
+                    } else {
+                        $q->limit(30);
+                    }
+                },
             ])
             ->orderBy('code');
 
@@ -745,11 +931,17 @@ class ClinicReportBuilder
         $sortedHistoryRows = array_map(fn (array $entry) => $entry['row'], $historyRows);
 
         if ($singleKit) {
+            $subtitle = "Lokasi: {$singleKit->location} • PIC: ".($singleKit->pic_name ?: '-').' • Cek terakhir: '.$this->formatDate($singleKit->last_checked_at);
+            if ($period !== null) {
+                $subtitle .= " • Riwayat cek & isi ulang bulan {$period['label']}";
+            }
+
             return [
                 'report_type' => 'first_aid_kits',
                 'title' => "Laporan Kotak P3K: {$singleKit->name} ({$singleKit->code})",
-                'subtitle' => "Lokasi: {$singleKit->location} • PIC: ".($singleKit->pic_name ?: '-').' • Cek terakhir: '.$this->formatDate($singleKit->last_checked_at),
-                'file_prefix' => 'laporan-p3k-'.strtolower($singleKit->code),
+                'subtitle' => $subtitle,
+                'period_label' => $period['label'] ?? null,
+                'file_prefix' => $this->appendPeriodToPrefix('laporan-p3k-'.strtolower($singleKit->code), $period),
                 'orientation' => 'portrait',
                 'summary' => [
                     ['label' => 'Jumlah Jenis Isi', 'value' => (string) $singleKit->items->count()],
@@ -773,11 +965,17 @@ class ClinicReportBuilder
             ];
         }
 
+        $allKitsSubtitle = 'Kondisi kotak P3K per area, rincian isi standar, dan riwayat pengecekan / isi ulang';
+        if ($period !== null) {
+            $allKitsSubtitle .= " (riwayat cek & isi ulang difilter bulan {$period['label']})";
+        }
+
         return [
             'report_type' => 'first_aid_kits',
             'title' => 'Laporan Kotak P3K Pabrik (K3)',
-            'subtitle' => 'Kondisi kotak P3K per area, rincian isi standar, dan riwayat pengecekan / isi ulang',
-            'file_prefix' => 'laporan-kotak-p3k',
+            'subtitle' => $allKitsSubtitle,
+            'period_label' => $period['label'] ?? null,
+            'file_prefix' => $this->appendPeriodToPrefix('laporan-kotak-p3k', $period),
             'orientation' => 'landscape',
             'summary' => [
                 ['label' => 'Total Kotak P3K', 'value' => (string) $kits->count()],
@@ -812,10 +1010,10 @@ class ClinicReportBuilder
      */
     private function buildPatientVisitsReport(Request $request): array
     {
+        $period = $this->resolveMonthPeriod($request);
+        [$dateFrom, $dateTo] = $this->resolveDateRange($request, $period);
         $search = trim((string) $request->input('search', ''));
         $department = trim((string) $request->input('department', ''));
-        $dateFrom = trim((string) $request->input('date_from', ''));
-        $dateTo = trim((string) $request->input('date_to', ''));
 
         $query = PatientVisit::query()
             ->with([
@@ -887,7 +1085,8 @@ class ClinicReportBuilder
             'report_type' => 'patient_visits',
             'title' => 'Laporan Kunjungan Karyawan Sakit (Klinik)',
             'subtitle' => 'Rekap keluhan karyawan dan obat yang diberikan oleh perawat klinik',
-            'file_prefix' => 'laporan-kunjungan-pasien',
+            'period_label' => $period['label'] ?? null,
+            'file_prefix' => $this->appendPeriodToPrefix('laporan-kunjungan-pasien', $period),
             'orientation' => 'landscape',
             'summary' => [
                 ['label' => 'Total Kunjungan', 'value' => (string) $visits->count()],
@@ -903,6 +1102,83 @@ class ClinicReportBuilder
                 ],
             ],
         ];
+    }
+
+    /**
+     * @return array{
+     *     raw: string,
+     *     start: Carbon,
+     *     end: Carbon,
+     *     start_date: string,
+     *     end_date: string,
+     *     label: string
+     * }|null
+     */
+    private function resolveMonthPeriod(Request $request): ?array
+    {
+        $raw = trim((string) $request->input('month', ''));
+        if ($raw === '' || preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $raw) !== 1) {
+            return null;
+        }
+
+        $parsed = Carbon::createFromFormat('!Y-m', $raw);
+        if (! $parsed instanceof Carbon) {
+            return null;
+        }
+
+        $start = $parsed->copy()->startOfMonth();
+        $end = $parsed->copy()->endOfMonth();
+
+        return [
+            'raw' => $raw,
+            'start' => $start,
+            'end' => $end,
+            'start_date' => $start->toDateString(),
+            'end_date' => $end->toDateString(),
+            'label' => $start->copy()->locale('id')->translatedFormat('F Y'),
+        ];
+    }
+
+    /**
+     * @param  array{
+     *     raw: string,
+     *     start: Carbon,
+     *     end: Carbon,
+     *     start_date: string,
+     *     end_date: string,
+     *     label: string
+     * }|null  $period
+     * @return array{0: string, 1: string}
+     */
+    private function resolveDateRange(Request $request, ?array $period): array
+    {
+        if ($period !== null) {
+            return [$period['start_date'], $period['end_date']];
+        }
+
+        return [
+            trim((string) $request->input('date_from', '')),
+            trim((string) $request->input('date_to', '')),
+        ];
+    }
+
+    /**
+     * @param  array{
+     *     raw: string,
+     *     start: Carbon,
+     *     end: Carbon,
+     *     start_date: string,
+     *     end_date: string,
+     *     label: string
+     * }|null  $period
+     */
+    private function appendPeriodToPrefix(string $prefix, ?array $period): string
+    {
+        if ($period !== null) {
+            return "{$prefix}-{$period['raw']}";
+        }
+
+        return $prefix;
     }
 
     private function formatNumber(float|int|string|null $value): string

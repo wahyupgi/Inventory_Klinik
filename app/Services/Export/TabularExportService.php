@@ -40,6 +40,7 @@ class TabularExportService
      *     report_type: string,
      *     title: string,
      *     subtitle?: string,
+     *     period_label?: string|null,
      *     file_prefix: string,
      *     orientation?: 'portrait'|'landscape',
      *     summary?: array<int, array{label: string, value: string}>,
@@ -217,6 +218,7 @@ class TabularExportService
                 : "{$clinicName} — {$dataset['title']}";
 
             $metaParts = array_filter([
+                ! empty($dataset['period_label']) ? "Periode: {$dataset['period_label']}" : '',
                 $dataset['subtitle'] ?? '',
                 "Dicetak: {$printedAt}",
                 "Oleh: {$actor->name}",
@@ -408,6 +410,7 @@ class TabularExportService
             'clinicName' => $clinicName,
             'title' => $dataset['title'],
             'subtitle' => $dataset['subtitle'] ?? '',
+            'periodLabel' => $dataset['period_label'] ?? null,
             'summary' => $dataset['summary'] ?? [],
             'sheets' => $enrichedSheets,
             'printedAt' => $printedAt,
@@ -450,12 +453,13 @@ class TabularExportService
     {
         $label = mb_strtolower(trim($columnLabel));
 
-        if (in_array($label, ['no', 'kode', 'satuan', 'tipe', 'status', 'tanggal', 'tgl kadaluarsa', 'exp terdekat', 'cek terakhir', 'waktu', 'sisa hari', 'no. catatan', 'no. dokumen'], true)) {
+        if (in_array($label, ['no', 'kode', 'satuan', 'tipe', 'status', 'tanggal', 'tgl kadaluarsa', 'exp terdekat', 'cek terakhir', 'waktu', 'jam masuk', 'jam keluar', 'sisa hari', 'no. catatan', 'no. dokumen'], true)) {
             return 'center';
         }
 
         if (
-            str_contains($label, 'stok')
+            in_array($label, ['masuk', 'keluar'], true)
+            || str_contains($label, 'stok')
             || str_contains($label, 'jumlah')
             || str_contains($label, 'saran')
             || str_contains($label, 'standar')

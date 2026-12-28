@@ -35,6 +35,11 @@ class ReportExportController extends Controller
             abort(422, 'Format ekspor tidak valid. Pilih pdf, xlsx, atau csv.');
         }
 
+        $monthInput = trim((string) $request->input('month', ''));
+        if ($monthInput !== '' && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $monthInput) !== 1) {
+            abort(422, 'Format periode bulan tidak valid. Gunakan format YYYY-MM.');
+        }
+
         /** @var User $actor */
         $actor = $request->user();
         $dataset = $this->reportBuilder->build($type, $request);

@@ -212,6 +212,9 @@
                     @endif
                 </td>
                 <td class="meta">
+                    @if (!empty($periodLabel))
+                        <div><strong>Periode:</strong> {{ $periodLabel }}</div>
+                    @endif
                     <div><strong>Tanggal Cetak:</strong> {{ $printedAt }}</div>
                     <div><strong>Dicetak Oleh:</strong> {{ $printedBy }}</div>
                 </td>
