@@ -27,6 +27,7 @@ class ItemService
             ItemType::MEDICINE => 'OBT',
             ItemType::BMHP => 'BMH',
             ItemType::EQUIPMENT => 'ALK',
+            ItemType::CLINIC_SUPPLY => 'KLN',
         };
 
         $existingSkus = Item::query()

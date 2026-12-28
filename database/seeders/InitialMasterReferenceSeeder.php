@@ -56,6 +56,12 @@ class InitialMasterReferenceSeeder extends Seeder
                 'item_type' => ItemType::EQUIPMENT->value,
                 'description' => 'Peralatan dan instrumen medis klinik.',
             ],
+            [
+                'code' => 'CAT-KLINIK',
+                'name' => 'Barang Klinik',
+                'item_type' => ItemType::CLINIC_SUPPLY->value,
+                'description' => 'Perlengkapan dan barang penunjang operasional klinik (tisu, sabun, sprei bed, kantong sampah medis, ATK klinik, dll).',
+            ],
         ];
 
         foreach ($categories as $category) {

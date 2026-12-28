@@ -43,7 +43,7 @@ class UpdateStorageLocationRequest extends FormRequest
                     ->ignore($location->id),
             ],
             'name' => ['required', 'string', 'max:150'],
-            'zone_type' => ['nullable', 'string', Rule::in(['medicine', 'bmhp', 'equipment', 'cold_chain', 'quarantine', 'general'])],
+            'zone_type' => ['nullable', 'string', Rule::in(['medicine', 'bmhp', 'equipment', 'clinic_supply', 'cold_chain', 'quarantine', 'general'])],
             'description' => ['nullable', 'string', 'max:1000'],
             'is_active' => ['sometimes', 'boolean'],
         ];

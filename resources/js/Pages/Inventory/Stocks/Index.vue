@@ -88,6 +88,20 @@ const selectedBaseUnitCode = computed(
 );
 
 watch(
+    () => itemForm.category_id,
+    (next) => {
+        if (!itemModalOpen.value || editingItem.value || !next) {
+            return;
+        }
+        const category = props.categories.find((c) => c.id === next);
+        if (!category) {
+            return;
+        }
+        itemForm.track_expiry = !(category.item_type === 'equipment' || category.item_type === 'clinic_supply');
+    }
+);
+
+watch(
     () => itemForm.base_unit_id,
     (next) => {
         if (next) {
@@ -941,7 +955,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                         <div class="pt-1">
                             <a-switch v-model:checked="itemForm.track_expiry" />
                             <span class="ml-2 text-xs text-slate-500">
-                                {{ itemForm.track_expiry ? 'Ya (wajib isi tgl exp)' : 'Tidak (misal alkes)' }}
+                                {{ itemForm.track_expiry ? 'Ya (wajib isi tgl exp)' : 'Tidak (misal alkes / barang klinik)' }}
                             </span>
                         </div>
                     </a-form-item>

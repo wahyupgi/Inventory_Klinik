@@ -153,6 +153,7 @@ class ItemController extends Controller
                 ItemType::MEDICINE->value => $this->itemService->generateNextSku(ItemType::MEDICINE),
                 ItemType::BMHP->value => $this->itemService->generateNextSku(ItemType::BMHP),
                 ItemType::EQUIPMENT->value => $this->itemService->generateNextSku(ItemType::EQUIPMENT),
+                ItemType::CLINIC_SUPPLY->value => $this->itemService->generateNextSku(ItemType::CLINIC_SUPPLY),
             ]
         );
 

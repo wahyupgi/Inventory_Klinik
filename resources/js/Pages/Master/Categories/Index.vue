@@ -52,12 +52,14 @@ const itemTypeOptions = [
     { label: 'Obat-obatan', value: 'medicine' },
     { label: 'BMHP', value: 'bmhp' },
     { label: 'Alat Kesehatan', value: 'equipment' },
+    { label: 'Barang Klinik', value: 'clinic_supply' },
 ];
 
 const typeMeta: Record<ItemTypeValue, { label: string; color: string }> = {
     medicine: { label: 'Obat-obatan', color: 'blue' },
     bmhp: { label: 'BMHP', color: 'cyan' },
     equipment: { label: 'Alat Kesehatan', color: 'purple' },
+    clinic_supply: { label: 'Barang Klinik', color: 'green' },
 };
 
 const availableParents = computed(() =>
@@ -186,7 +188,7 @@ function deleteCategory(record: CategoryRecord): void {
 
         <PageHeader
             title="Kategori Barang"
-            subtitle="Kelompokkan obat-obatan, BMHP, dan alat kesehatan termasuk subkategori hierarkis."
+            subtitle="Kelompokkan obat-obatan, BMHP, alat kesehatan, dan barang klinik termasuk subkategori hierarkis."
         >
             <template #actions>
                 <a-button v-if="can('categories.manage')" type="primary" @click="openCreate">

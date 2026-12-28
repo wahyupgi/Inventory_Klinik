@@ -960,6 +960,7 @@ function submitPurgeHistory(): void {
                         { label: 'Obat-obatan', value: 'medicine' },
                         { label: 'BMHP (Habis Pakai)', value: 'bmhp' },
                         { label: 'Alat Kesehatan', value: 'equipment' },
+                        { label: 'Barang Klinik', value: 'clinic_supply' },
                     ]"
                 />
             </a-form-item>

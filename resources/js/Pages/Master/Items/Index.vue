@@ -77,12 +77,14 @@ const itemTypeOptions = [
     { label: 'Obat-obatan', value: 'medicine' },
     { label: 'BMHP', value: 'bmhp' },
     { label: 'Alat Kesehatan', value: 'equipment' },
+    { label: 'Barang Klinik', value: 'clinic_supply' },
 ];
 
 const typeMeta: Record<ItemTypeValue, { label: string; color: string }> = {
     medicine: { label: 'Obat', color: 'blue' },
     bmhp: { label: 'BMHP', color: 'cyan' },
     equipment: { label: 'Alkes', color: 'purple' },
+    clinic_supply: { label: 'Barang Klinik', color: 'green' },
 };
 
 const filteredFormCategories = computed(() =>
@@ -157,7 +159,7 @@ function handleItemTypeChange(value: ItemTypeValue): void {
     form.category_id = undefined;
     if (!editingItem.value) {
         form.sku = props.skuSuggestions[value] || '';
-        if (value === 'equipment') {
+        if (value === 'equipment' || value === 'clinic_supply') {
             form.track_batch = false;
             form.track_expiry = false;
         } else {

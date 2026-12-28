@@ -314,7 +314,7 @@ export interface PaginatedResponse<T> {
     to: number | null;
 }
 
-export type ItemTypeValue = 'medicine' | 'bmhp' | 'equipment';
+export type ItemTypeValue = 'medicine' | 'bmhp' | 'equipment' | 'clinic_supply';
 
 export interface CategoryRef {
     id: number;

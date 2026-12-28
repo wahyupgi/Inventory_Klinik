@@ -56,6 +56,7 @@ const zoneOptions = [
     { label: 'Obat-obatan', value: 'medicine', color: 'blue' },
     { label: 'BMHP', value: 'bmhp', color: 'cyan' },
     { label: 'Alat Kesehatan', value: 'equipment', color: 'purple' },
+    { label: 'Barang Klinik', value: 'clinic_supply', color: 'green' },
     { label: 'Suhu Dingin (2–8°C)', value: 'cold_chain', color: 'geekblue' },
     { label: 'Karantina / Expired', value: 'quarantine', color: 'red' },
     { label: 'Umum', value: 'general', color: 'default' },
