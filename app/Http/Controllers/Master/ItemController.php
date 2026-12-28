@@ -61,6 +61,10 @@ class ItemController extends Controller
                 'goodsReceiptItems',
                 'goodsIssueItems',
                 'stockOpnameItems',
+                'purchaseRequestItems',
+                'firstAidKitItems',
+                'firstAidKitInspectionItems',
+                'patientVisitItems',
             ])
             ->with([
                 'category:id,code,name,item_type',
@@ -133,6 +137,10 @@ class ItemController extends Controller
                     || $item->goods_receipt_items_exists
                     || $item->goods_issue_items_exists
                     || $item->stock_opname_items_exists
+                    || $item->purchase_request_items_exists
+                    || $item->first_aid_kit_items_exists
+                    || $item->first_aid_kit_inspection_items_exists
+                    || $item->patient_visit_items_exists
                 ),
                 'unit_conversions' => $item->unitConversions->map(fn ($conv) => [
                     'id' => $conv->id,
@@ -223,5 +231,18 @@ class ItemController extends Controller
         }
 
         return back()->with('success', 'Barang berhasil dihapus.');
+    }
+
+    public function forceDestroy(Request $request, Item $item): RedirectResponse
+    {
+        Gate::authorize('delete', $item);
+
+        /** @var User $actor */
+        $actor = $request->user();
+        $name = $item->name;
+
+        $this->itemService->forceDelete($item, $actor);
+
+        return back()->with('success', "Barang \"{$name}\" beserta seluruh data terkait berhasil dihapus.");
     }
 }

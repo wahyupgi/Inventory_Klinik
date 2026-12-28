@@ -108,6 +108,11 @@ class Item extends Model
         return $this->hasMany(FirstAidKitItem::class);
     }
 
+    public function firstAidKitInspectionItems(): HasMany
+    {
+        return $this->hasMany(FirstAidKitInspectionItem::class);
+    }
+
     public function patientVisitItems(): HasMany
     {
         return $this->hasMany(PatientVisitItem::class);

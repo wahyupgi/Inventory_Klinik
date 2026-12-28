@@ -917,7 +917,7 @@ function submitPurgeHistory(): void {
     >
         <div class="space-y-3 text-sm text-slate-600 dark:text-slate-300">
             <p class="m-0">
-                Anda akan menghapus permanen sebanyak
+                Anda akan menghapus sebanyak
                 <strong class="text-rose-600 dark:text-rose-400">
                     {{ (previewData?.total_rows ?? 0).toLocaleString('id-ID') }} baris
                 </strong>

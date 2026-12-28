@@ -41,6 +41,7 @@ Route::middleware(['auth', 'active'])->group(function (): void {
         Route::put('/items/{item}', [ItemController::class, 'update'])->name('items.update');
         Route::patch('/items/{item}/toggle-status', [ItemController::class, 'toggleStatus'])->name('items.toggle-status');
         Route::delete('/items/{item}', [ItemController::class, 'destroy'])->name('items.destroy');
+        Route::delete('/items/{item}/force', [ItemController::class, 'forceDestroy'])->name('items.force-destroy');
 
         Route::get('/categories', [CategoryController::class, 'index'])->name('categories.index');
         Route::post('/categories', [CategoryController::class, 'store'])->name('categories.store');
@@ -108,6 +109,7 @@ Route::middleware(['auth', 'active'])->group(function (): void {
         Route::put('/{firstAidKit}', [FirstAidKitController::class, 'update'])->name('update');
         Route::patch('/{firstAidKit}/toggle-status', [FirstAidKitController::class, 'toggleStatus'])->name('toggle-status');
         Route::delete('/{firstAidKit}', [FirstAidKitController::class, 'destroy'])->name('destroy');
+        Route::delete('/{firstAidKit}/force', [FirstAidKitController::class, 'forceDestroy'])->name('force-destroy');
         Route::post('/{firstAidKit}/inspect', [FirstAidKitController::class, 'inspect'])->name('inspect');
         Route::post('/{firstAidKit}/refill', [FirstAidKitController::class, 'refill'])->name('refill');
     });

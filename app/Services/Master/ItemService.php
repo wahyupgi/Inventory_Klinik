@@ -3,12 +3,17 @@
 namespace App\Services\Master;
 
 use App\Enums\ItemType;
+use App\Models\FirstAidKit;
+use App\Models\FirstAidKitInspectionItem;
 use App\Models\FirstAidKitItem;
 use App\Models\GoodsIssueItem;
 use App\Models\GoodsReceiptItem;
 use App\Models\Item;
+use App\Models\ItemBatch;
 use App\Models\PatientVisitItem;
 use App\Models\PurchaseRequestItem;
+use App\Models\StockBalance;
+use App\Models\StockMovement;
 use App\Models\StockOpnameItem;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
@@ -158,6 +163,7 @@ class ItemService
         $isUsed = $this->hasOperationalHistory($item)
             || PurchaseRequestItem::query()->where('item_id', $item->id)->exists()
             || FirstAidKitItem::query()->where('item_id', $item->id)->exists()
+            || FirstAidKitInspectionItem::query()->where('item_id', $item->id)->exists()
             || PatientVisitItem::query()->where('item_id', $item->id)->exists();
 
         if ($isUsed) {
@@ -175,6 +181,58 @@ class ItemService
                 event: 'item.deleted',
                 auditable: $item,
                 oldValues: $oldValues,
+                actor: $actor,
+            );
+        });
+    }
+
+    public function forceDelete(Item $item, User $actor): void
+    {
+        DB::transaction(function () use ($item, $actor): void {
+            $oldValues = $item->toArray();
+            $affectedKitIds = FirstAidKitItem::query()
+                ->where('item_id', $item->id)
+                ->pluck('first_aid_kit_id')
+                ->unique()
+                ->values()
+                ->all();
+
+            $deletedRelations = [
+                'first_aid_kit_inspection_items' => FirstAidKitInspectionItem::query()->where('item_id', $item->id)->delete(),
+                'first_aid_kit_items' => FirstAidKitItem::query()->where('item_id', $item->id)->delete(),
+                'patient_visit_items' => PatientVisitItem::query()->where('item_id', $item->id)->delete(),
+                'goods_issue_items' => GoodsIssueItem::query()->where('item_id', $item->id)->delete(),
+                'goods_receipt_items' => GoodsReceiptItem::query()->where('item_id', $item->id)->delete(),
+                'stock_opname_items' => StockOpnameItem::query()->where('item_id', $item->id)->delete(),
+                'purchase_request_items' => PurchaseRequestItem::query()->where('item_id', $item->id)->delete(),
+                'stock_movements' => StockMovement::query()->where('item_id', $item->id)->delete(),
+                'stock_balances' => StockBalance::query()->where('item_id', $item->id)->delete(),
+                'item_batches' => ItemBatch::query()->where('item_id', $item->id)->delete(),
+                'unit_conversions' => $item->unitConversions()->delete(),
+            ];
+
+            $item->delete();
+
+            if ($affectedKitIds !== []) {
+                $affectedKits = FirstAidKit::query()
+                    ->whereIn('id', $affectedKitIds)
+                    ->where('last_condition', '!=', 'damaged')
+                    ->with('items')
+                    ->get();
+
+                foreach ($affectedKits as $kit) {
+                    $kit->forceFill([
+                        'last_condition' => $kit->needsRefill() ? 'needs_refill' : 'good',
+                    ])->save();
+                }
+            }
+
+            $this->auditLogger->log(
+                event: 'item.force_deleted',
+                auditable: $item,
+                oldValues: $oldValues,
+                newValues: ['deleted_relations' => $deletedRelations],
+                reason: 'force_delete',
                 actor: $actor,
             );
         });

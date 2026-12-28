@@ -5,8 +5,10 @@ namespace App\Services\FirstAid;
 use App\Enums\IssueType;
 use App\Models\FirstAidKit;
 use App\Models\FirstAidKitInspection;
+use App\Models\FirstAidKitInspectionItem;
 use App\Models\FirstAidKitItem;
 use App\Models\FirstAidKitRefill;
+use App\Models\GoodsIssue;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
@@ -398,6 +400,43 @@ class FirstAidKitService
                 event: 'first_aid_kit.deleted',
                 auditable: $kit,
                 oldValues: $oldValues,
+                actor: $actor,
+            );
+        });
+    }
+
+    public function forceDeleteKit(FirstAidKit $kit, User $actor): void
+    {
+        DB::transaction(function () use ($kit, $actor): void {
+            $oldValues = $kit->only(['code', 'name', 'location']);
+            $inspectionIds = $kit->inspections()->pluck('id')->all();
+
+            $deletedInspectionItems = $inspectionIds !== []
+                ? FirstAidKitInspectionItem::query()->whereIn('inspection_id', $inspectionIds)->delete()
+                : 0;
+            $deletedRefills = $kit->refills()->delete();
+            $deletedInspections = $kit->inspections()->delete();
+            $deletedItems = $kit->items()->delete();
+
+            GoodsIssue::query()
+                ->where('first_aid_kit_id', $kit->id)
+                ->update(['first_aid_kit_id' => null]);
+
+            $kit->delete();
+
+            $this->auditLogger->log(
+                event: 'first_aid_kit.force_deleted',
+                auditable: $kit,
+                oldValues: $oldValues,
+                newValues: [
+                    'deleted_relations' => [
+                        'items' => $deletedItems,
+                        'inspections' => $deletedInspections,
+                        'inspection_items' => $deletedInspectionItems,
+                        'refills' => $deletedRefills,
+                    ],
+                ],
+                reason: 'force_delete',
                 actor: $actor,
             );
         });

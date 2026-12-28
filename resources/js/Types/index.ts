@@ -575,6 +575,7 @@ export interface StockOverviewRecord {
     unit_conversions?: ItemUnitConversionRecord[];
     description?: string | null;
     is_active?: boolean;
+    has_history?: boolean;
     track_batch: boolean;
     track_expiry: boolean;
     min_stock: number;

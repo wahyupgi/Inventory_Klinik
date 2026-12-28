@@ -71,6 +71,8 @@ const selectedItem = ref<StockOverviewRecord | null>(null);
 const editingItem = ref<StockOverviewRecord | null>(null);
 const savingItem = ref(false);
 const deletingItem = ref(false);
+const forceDeleteModalOpen = ref(false);
+const forceDeleteTarget = ref<StockOverviewRecord | null>(null);
 const itemErrors = ref<Record<string, string>>({});
 
 const itemForm = reactive({
@@ -383,6 +385,28 @@ function deleteItem(record: StockOverviewRecord): void {
     router.delete(route('master.items.destroy', record.id), {
         preserveScroll: true,
         onSuccess: () => {
+            detailDrawerOpen.value = false;
+            selectedItem.value = null;
+        },
+        onFinish: () => {
+            deletingItem.value = false;
+        },
+    });
+}
+
+function openForceDeleteItem(record: StockOverviewRecord): void {
+    forceDeleteTarget.value = record;
+    forceDeleteModalOpen.value = true;
+}
+
+function confirmForceDeleteItem(): void {
+    if (!forceDeleteTarget.value) return;
+    deletingItem.value = true;
+    router.delete(route('master.items.force-destroy', forceDeleteTarget.value.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            forceDeleteModalOpen.value = false;
+            forceDeleteTarget.value = null;
             detailDrawerOpen.value = false;
             selectedItem.value = null;
         },
@@ -854,19 +878,25 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
 
         <template v-if="selectedItem" #footer>
             <div class="flex flex-wrap items-center justify-between gap-2">
-                <a-popconfirm
-                    v-if="can('items.deactivate')"
-                    title="Hapus barang ini? (Hanya bisa jika belum pernah ada transaksi)"
-                    ok-text="Ya, Hapus"
-                    cancel-text="Batal"
-                    ok-type="danger"
-                    @confirm="deleteItem(selectedItem)"
-                >
-                    <a-button danger :loading="deletingItem">
+                <template v-if="can('items.deactivate')">
+                    <a-popconfirm
+                        v-if="!selectedItem.has_history"
+                        title="Hapus barang ini secara permanen?"
+                        ok-text="Ya, Hapus"
+                        cancel-text="Batal"
+                        ok-type="danger"
+                        @confirm="deleteItem(selectedItem)"
+                    >
+                        <a-button danger :loading="deletingItem">
+                            <template #icon><DeleteOutlined /></template>
+                            Hapus
+                        </a-button>
+                    </a-popconfirm>
+                    <a-button v-else danger @click="openForceDeleteItem(selectedItem)">
                         <template #icon><DeleteOutlined /></template>
                         Hapus
                     </a-button>
-                </a-popconfirm>
+                </template>
                 <span v-else />
 
                 <div class="flex items-center gap-2">
@@ -883,6 +913,29 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
             </div>
         </template>
     </a-drawer>
+
+    <!-- Force Delete Confirmation Modal -->
+    <a-modal
+        v-model:open="forceDeleteModalOpen"
+        title="Hapus Barang Permanen?"
+        :width="modalWidth(500)"
+        :confirm-loading="deletingItem"
+        ok-text="Ya, Hapus"
+        ok-type="danger"
+        cancel-text="Batal"
+        @ok="confirmForceDeleteItem"
+    >
+        <a-alert
+            type="error"
+            show-icon
+            class="mt-3 mb-3"
+            message="Tindakan ini tidak dapat dibatalkan!"
+            :description="`Menghapus &quot;${forceDeleteTarget?.name ?? ''}&quot; akan ikut menghapus seluruh data terkait secara permanen: daftar isi &amp; cek rutin Kotak P3K, saldo stok &amp; batch, mutasi stok, serta baris obat ini pada transaksi lama.`"
+        />
+        <p class="m-0 text-xs text-slate-600 dark:text-slate-300">
+            Data yang sudah dihapus tidak dapat dikembalikan. Pastikan Anda benar-benar ingin menghapus barang ini.
+        </p>
+    </a-modal>
 
     <!-- Simple Add/Edit Item Modal -->
     <a-modal

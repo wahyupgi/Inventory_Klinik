@@ -39,7 +39,7 @@ const props = defineProps<{
 }>();
 
 const { can } = usePermissions();
-const { isPhone, isMobile, drawerWidth } = useBreakpoint();
+const { isPhone, isMobile, drawerWidth, modalWidth } = useBreakpoint();
 
 const filterState = reactive({
     search: props.filters.search || '',
@@ -53,6 +53,9 @@ const detailDrawerOpen = ref(false);
 const editingItem = ref<ItemRecord | null>(null);
 const selectedItem = ref<ItemRecord | null>(null);
 const submitting = ref(false);
+const forceDeleteModalOpen = ref(false);
+const forceDeleteTarget = ref<ItemRecord | null>(null);
+const forceDeleting = ref(false);
 const formErrors = ref<Record<string, string>>({});
 
 const form = reactive({
@@ -275,6 +278,26 @@ function deleteItem(record: ItemRecord): void {
     router.delete(route('master.items.destroy', record.id), { preserveScroll: true });
 }
 
+function openForceDelete(record: ItemRecord): void {
+    forceDeleteTarget.value = record;
+    forceDeleteModalOpen.value = true;
+}
+
+function confirmForceDelete(): void {
+    if (!forceDeleteTarget.value) return;
+    forceDeleting.value = true;
+    router.delete(route('master.items.force-destroy', forceDeleteTarget.value.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            forceDeleteModalOpen.value = false;
+            forceDeleteTarget.value = null;
+        },
+        onFinish: () => {
+            forceDeleting.value = false;
+        },
+    });
+}
+
 function isLowStock(record: ItemRecord): boolean {
     return record.min_stock > 0 && record.total_stock <= record.min_stock;
 }
@@ -466,20 +489,27 @@ function isLowStock(record: ItemRecord): boolean {
                                     @change="toggleStatus(record)"
                                 />
                             </a-tooltip>
-                            <a-popconfirm
-                                v-if="can('items.deactivate')"
-                                title="Hapus barang ini secara permanen?"
-                                ok-text="Ya, Hapus"
-                                cancel-text="Batal"
-                                ok-type="danger"
-                                @confirm="deleteItem(record)"
-                            >
-                                <a-tooltip title="Hapus">
-                                    <a-button type="text" size="small" danger>
+                            <template v-if="can('items.deactivate')">
+                                <a-popconfirm
+                                    v-if="!record.has_history"
+                                    title="Hapus barang ini secara permanen?"
+                                    ok-text="Ya, Hapus"
+                                    cancel-text="Batal"
+                                    ok-type="danger"
+                                    @confirm="deleteItem(record)"
+                                >
+                                    <a-tooltip title="Hapus">
+                                        <a-button type="text" size="small" danger>
+                                            <template #icon><DeleteOutlined /></template>
+                                        </a-button>
+                                    </a-tooltip>
+                                </a-popconfirm>
+                                <a-tooltip v-else title="Hapus">
+                                    <a-button type="text" size="small" danger @click="openForceDelete(record)">
                                         <template #icon><DeleteOutlined /></template>
                                     </a-button>
                                 </a-tooltip>
-                            </a-popconfirm>
+                            </template>
                         </div>
                     </template>
                 </template>
@@ -770,4 +800,27 @@ function isLowStock(record: ItemRecord): boolean {
                 <a-empty v-else description="Tidak ada konversi satuan tambahan" />
             </template>
         </a-drawer>
+
+        <!-- Force Delete Confirmation Modal -->
+        <a-modal
+            v-model:open="forceDeleteModalOpen"
+            title="Hapu Barang Permanen?"
+            :width="modalWidth(500)"
+            :confirm-loading="forceDeleting"
+            ok-text="Ya, Hapus"
+            ok-type="danger"
+            cancel-text="Batal"
+            @ok="confirmForceDelete"
+        >
+            <a-alert
+                type="error"
+                show-icon
+                class="mt-3 mb-3"
+                message="Tindakan ini tidak dapat dibatalkan!"
+                :description="`Menghapus &quot;${forceDeleteTarget?.name ?? ''}&quot; akan ikut menghapus seluruh data terkait secara permanen: daftar isi &amp; cek rutin Kotak P3K, saldo stok &amp; batch, mutasi stok, serta baris obat ini pada transaksi lama.`"
+            />
+            <p class="m-0 text-xs text-slate-600 dark:text-slate-300">
+                Jika Anda tetap ingin menyimpan riwayat transaksi dan laporan lama, sebaiknya batal dan <strong>Nonaktifkan</strong> barang saja.
+            </p>
+        </a-modal>
 </template>

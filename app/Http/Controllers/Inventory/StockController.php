@@ -99,6 +99,18 @@ class StockController extends Controller
             ])
             ->leftJoinSub($stockSubquery, 'sb', 'sb.item_id', '=', 'items.id')
             ->leftJoinSub($batchSubquery, 'ib', 'ib.item_id', '=', 'items.id')
+            ->withExists([
+                'batches',
+                'stockBalances',
+                'stockMovements',
+                'goodsReceiptItems',
+                'goodsIssueItems',
+                'stockOpnameItems',
+                'purchaseRequestItems',
+                'firstAidKitItems',
+                'firstAidKitInspectionItems',
+                'patientVisitItems',
+            ])
             ->with([
                 'category:id,code,name,item_type',
                 'baseUnit:id,code,name,allow_decimal',
@@ -206,6 +218,18 @@ class StockController extends Controller
                         ->all(),
                     'description' => $item->description,
                     'is_active' => $item->is_active,
+                    'has_history' => (bool) (
+                        $item->batches_exists
+                        || $item->stock_balances_exists
+                        || $item->stock_movements_exists
+                        || $item->goods_receipt_items_exists
+                        || $item->goods_issue_items_exists
+                        || $item->stock_opname_items_exists
+                        || $item->purchase_request_items_exists
+                        || $item->first_aid_kit_items_exists
+                        || $item->first_aid_kit_inspection_items_exists
+                        || $item->patient_visit_items_exists
+                    ),
                     'track_batch' => $item->track_batch,
                     'track_expiry' => $item->track_expiry,
                     'min_stock' => $minStock,

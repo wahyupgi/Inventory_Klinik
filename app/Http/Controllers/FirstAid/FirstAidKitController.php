@@ -274,6 +274,19 @@ class FirstAidKitController extends Controller
         return back()->with('success', 'Kotak P3K berhasil dihapus.');
     }
 
+    public function forceDestroy(Request $request, FirstAidKit $firstAidKit): RedirectResponse
+    {
+        Gate::authorize('first_aid_kits.manage');
+
+        /** @var User $actor */
+        $actor = $request->user();
+        $name = $firstAidKit->name;
+
+        $this->firstAidKitService->forceDeleteKit($firstAidKit, $actor);
+
+        return back()->with('success', "Kotak P3K \"{$name}\" beserta riwayatnya berhasil dihapus.");
+    }
+
     public function inspect(StoreFirstAidInspectionRequest $request, FirstAidKit $firstAidKit): RedirectResponse
     {
         /** @var User $actor */

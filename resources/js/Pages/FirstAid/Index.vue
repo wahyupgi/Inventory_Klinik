@@ -39,7 +39,7 @@ const props = defineProps<{
 }>();
 
 const { can } = usePermissions();
-const { isPhone, drawerWidth } = useBreakpoint();
+const { isPhone, drawerWidth, modalWidth } = useBreakpoint();
 
 const filterState = reactive({
     search: props.filters.search || '',
@@ -153,7 +153,6 @@ function openEditKit(kit: FirstAidKitRecord): void {
         standard_qty: i.standard_qty,
         current_qty: i.current_qty,
     }));
-    if (kitForm.items.length === 0) addKitItemLine();
     kitDrawerOpen.value = true;
 }
 
@@ -366,6 +365,9 @@ function submitRefill(): void {
 /* ---------- 4. Detail & Riwayat ---------- */
 const detailDrawerOpen = ref(false);
 const detailKit = ref<FirstAidKitRecord | null>(null);
+const forceDeleteKitModalOpen = ref(false);
+const forceDeleteKitTarget = ref<FirstAidKitRecord | null>(null);
+const deletingKit = ref(false);
 
 function openDetail(kit: FirstAidKitRecord): void {
     detailKit.value = kit;
@@ -379,23 +381,48 @@ function openEditFromDetail(): void {
     openEditKit(target);
 }
 
-function deleteFromDetail(): void {
-    if (!detailKit.value) return;
-    router.delete(route('first-aid-kits.destroy', detailKit.value.id), {
+function deleteKitDirect(kit: FirstAidKitRecord): void {
+    deletingKit.value = true;
+    router.delete(route('first-aid-kits.destroy', kit.id), {
         preserveScroll: true,
         onSuccess: () => {
-            detailDrawerOpen.value = false;
-            detailKit.value = null;
+            if (detailKit.value?.id === kit.id) {
+                detailDrawerOpen.value = false;
+                detailKit.value = null;
+            }
+        },
+        onFinish: () => {
+            deletingKit.value = false;
         },
     });
 }
 
-function toggleStatusFromDetail(): void {
+function deleteFromDetail(): void {
     if (!detailKit.value) return;
-    router.patch(route('first-aid-kits.toggle-status', detailKit.value.id), {}, {
+    deleteKitDirect(detailKit.value);
+}
+
+function openForceDeleteKit(kit: FirstAidKitRecord): void {
+    forceDeleteKitTarget.value = kit;
+    forceDeleteKitModalOpen.value = true;
+}
+
+function confirmForceDeleteKit(): void {
+    if (!forceDeleteKitTarget.value) return;
+    deletingKit.value = true;
+    const targetId = forceDeleteKitTarget.value.id;
+    router.delete(route('first-aid-kits.force-destroy', targetId), {
         preserveScroll: true,
         onSuccess: () => {
-            detailDrawerOpen.value = false;
+            forceDeleteKitModalOpen.value = false;
+            forceDeleteKitTarget.value = null;
+            if (detailKit.value?.id === targetId) {
+                detailDrawerOpen.value = false;
+                detailKit.value = null;
+            }
+        },
+        onFinish: () => {
+            deletingKit.value = false;
         },
     });
 }
@@ -642,7 +669,7 @@ function toggleStatusFromDetail(): void {
 
             <a-alert v-if="kitErrors.items" type="error" show-icon class="mb-3" :message="kitErrors.items" />
 
-            <div class="flex flex-col gap-2.5">
+            <div v-if="kitForm.items.length > 0" class="flex flex-col gap-2.5">
                 <div
                     v-for="(line, idx) in kitForm.items"
                     :key="idx"
@@ -675,7 +702,7 @@ function toggleStatusFromDetail(): void {
                             </a-row>
                         </div>
                         <a-button
-                            v-if="kitForm.items.length > 1"
+                            v-if="kitForm.items.length > 0"
                             type="text"
                             danger
                             @click="kitForm.items.splice(idx, 1)"
@@ -684,6 +711,9 @@ function toggleStatusFromDetail(): void {
                         </a-button>
                     </div>
                 </div>
+            </div>
+            <div v-else class="rounded-lg border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                Belum ada item di daftar isi standar. Klik <strong>Tambah Item</strong> jika ingin menambahkan obat/alat.
             </div>
         </a-form>
 
@@ -1010,17 +1040,10 @@ function toggleStatusFromDetail(): void {
                             Hapus
                         </a-button>
                     </a-popconfirm>
-                    <a-popconfirm
-                        v-else
-                        :title="detailKit.is_active ? 'Nonaktifkan kotak P3K ini?' : 'Aktifkan kembali kotak P3K ini?'"
-                        ok-text="Ya"
-                        cancel-text="Batal"
-                        @confirm="toggleStatusFromDetail"
-                    >
-                        <a-button :danger="detailKit.is_active">
-                            {{ detailKit.is_active ? 'Nonaktifkan' : 'Aktifkan' }}
-                        </a-button>
-                    </a-popconfirm>
+                    <a-button v-else danger @click="openForceDeleteKit(detailKit)">
+                        <template #icon><DeleteOutlined /></template>
+                        Hapus
+                    </a-button>
                 </template>
                 <span v-else />
 
@@ -1038,4 +1061,27 @@ function toggleStatusFromDetail(): void {
             </div>
         </template>
     </a-drawer>
+
+    <!-- Force Delete Kotak P3K Modal -->
+    <a-modal
+        v-model:open="forceDeleteKitModalOpen"
+        title="Hapus Kotak P3K?"
+        :width="modalWidth(500)"
+        :confirm-loading="deletingKit"
+        ok-text="Ya, Hapus"
+        ok-type="danger"
+        cancel-text="Batal"
+        @ok="confirmForceDeleteKit"
+    >
+        <a-alert
+            type="error"
+            show-icon
+            class="mt-3 mb-3"
+            message="Tindakan ini tidak dapat dibatalkan!"
+            :description="`Menghapus &quot;${forceDeleteKitTarget?.name ?? ''}&quot; akan menghapus kotak P3K, daftar isi standar, riwayat cek rutin, dan riwayat isi ulang kotak tersebut.`"
+        />
+        <p class="m-0 text-xs text-slate-600 dark:text-slate-300">
+            Saldo stok obat/barang di gudang klinik <strong>tetap aman</strong> dan tidak ikut terhapus.
+        </p>
+    </a-modal>
 </template>
