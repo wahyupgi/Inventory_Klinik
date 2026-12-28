@@ -163,6 +163,15 @@ html.theme-transitioning *::after {
 }
 
 /* Clean, understated sidebar menu refinements */
+.clinic-sidebar.ant-layout-sider,
+.clinic-sidebar-surface {
+    background: var(--app-sidebar-bg) !important;
+}
+
+.clinic-sidebar.ant-layout-sider {
+    border-right-color: var(--app-sidebar-border) !important;
+}
+
 .clinic-sidebar-menu {
     padding-inline: 10px;
 }
@@ -178,24 +187,15 @@ html.theme-transitioning *::after {
     width: 100%;
     padding-inline: 12px !important;
     border-radius: 10px;
-    color: #334155;
+    color: var(--app-sidebar-text);
     transition: background-color 0.14s ease, color 0.14s ease !important;
 }
 
 .clinic-sidebar-menu .ant-menu-item .clinic-nav-icon,
-.clinic-sidebar-menu .ant-menu-submenu-title .clinic-nav-icon {
-    color: #64748b;
+.clinic-sidebar-menu .ant-menu-submenu-title .clinic-nav-icon,
+.clinic-sidebar-menu .ant-menu-submenu-arrow {
+    color: var(--app-sidebar-icon);
     transition: color 0.14s ease;
-}
-
-html.dark .clinic-sidebar-menu .ant-menu-item,
-html.dark .clinic-sidebar-menu .ant-menu-submenu-title {
-    color: #cbd5e1;
-}
-
-html.dark .clinic-sidebar-menu .ant-menu-item .clinic-nav-icon,
-html.dark .clinic-sidebar-menu .ant-menu-submenu-title .clinic-nav-icon {
-    color: #94a3b8;
 }
 
 .clinic-sidebar-menu .ant-menu-sub.ant-menu-inline {
@@ -218,58 +218,63 @@ html.dark .clinic-sidebar-menu .ant-menu-submenu-title .clinic-nav-icon {
 
 .clinic-sidebar-menu .ant-menu-item:hover:not(.ant-menu-item-selected),
 .clinic-sidebar-menu .ant-menu-submenu-title:hover {
-    background-color: #f1f5f9 !important;
-    color: #0f172a !important;
+    background-color: var(--app-sidebar-hover-bg) !important;
+    color: var(--app-sidebar-hover-text) !important;
 }
 
 .clinic-sidebar-menu .ant-menu-item:hover:not(.ant-menu-item-selected) .clinic-nav-icon,
-.clinic-sidebar-menu .ant-menu-submenu-title:hover .clinic-nav-icon {
-    color: #1e293b;
-}
-
-html.dark .clinic-sidebar-menu .ant-menu-item:hover:not(.ant-menu-item-selected),
-html.dark .clinic-sidebar-menu .ant-menu-submenu-title:hover {
-    background-color: rgba(30, 41, 59, 0.72) !important;
-    color: #f8fafc !important;
-}
-
-html.dark .clinic-sidebar-menu .ant-menu-item:hover:not(.ant-menu-item-selected) .clinic-nav-icon,
-html.dark .clinic-sidebar-menu .ant-menu-submenu-title:hover .clinic-nav-icon {
-    color: #f1f5f9;
+.clinic-sidebar-menu .ant-menu-submenu-title:hover .clinic-nav-icon,
+.clinic-sidebar-menu .ant-menu-submenu-title:hover .ant-menu-submenu-arrow {
+    color: var(--app-sidebar-hover-text);
 }
 
 .clinic-sidebar-menu .ant-menu-item-selected {
-    background-color: #eff6ff !important;
-    color: #1d4ed8 !important;
+    background-color: var(--app-sidebar-active-bg) !important;
+    color: var(--app-sidebar-active-text) !important;
+    box-shadow: inset 0 0 0 1px var(--app-sidebar-active-ring);
 }
 
 .clinic-sidebar-menu .ant-menu-item-selected .clinic-nav-icon {
-    color: #1d4ed8 !important;
-}
-
-html.dark .clinic-sidebar-menu .ant-menu-item-selected {
-    background-color: rgba(37, 99, 235, 0.18) !important;
-    color: #f0f9ff !important;
-}
-
-html.dark .clinic-sidebar-menu .ant-menu-item-selected .clinic-nav-icon {
-    color: #60a5fa !important;
+    color: var(--app-sidebar-active-icon) !important;
 }
 
 .clinic-sidebar-menu .ant-menu-submenu-selected > .ant-menu-submenu-title {
-    color: #1e3a8a !important;
+    color: var(--app-sidebar-active-text) !important;
 }
 
 .clinic-sidebar-menu .ant-menu-submenu-selected > .ant-menu-submenu-title .clinic-nav-icon {
-    color: #1d4ed8 !important;
+    color: var(--app-sidebar-active-icon) !important;
 }
 
-html.dark .clinic-sidebar-menu .ant-menu-submenu-selected > .ant-menu-submenu-title {
-    color: #e0f2fe !important;
+.clinic-sidebar-popup .ant-menu {
+    background: var(--app-sidebar-popup-bg) !important;
+    border: 1px solid var(--app-sidebar-border);
+    border-radius: 10px;
+    padding: 6px;
 }
 
-html.dark .clinic-sidebar-menu .ant-menu-submenu-selected > .ant-menu-submenu-title .clinic-nav-icon {
-    color: #60a5fa !important;
+.clinic-sidebar-popup .ant-menu-item {
+    border-radius: 8px;
+    color: var(--app-sidebar-text);
+}
+
+.clinic-sidebar-popup .ant-menu-item .clinic-nav-icon {
+    color: var(--app-sidebar-icon);
+}
+
+.clinic-sidebar-popup .ant-menu-item:hover:not(.ant-menu-item-selected) {
+    background-color: var(--app-sidebar-hover-bg) !important;
+    color: var(--app-sidebar-hover-text) !important;
+}
+
+.clinic-sidebar-popup .ant-menu-item-selected {
+    background-color: var(--app-sidebar-active-bg) !important;
+    color: var(--app-sidebar-active-text) !important;
+    box-shadow: inset 0 0 0 1px var(--app-sidebar-active-ring);
+}
+
+.clinic-sidebar-popup .ant-menu-item-selected .clinic-nav-icon {
+    color: var(--app-sidebar-active-icon) !important;
 }
 
 /* Collapsed sidebar icon centering */
@@ -296,6 +301,17 @@ html.dark .clinic-sidebar-menu .ant-menu-submenu-selected > .ant-menu-submenu-ti
 }
 
 :root {
+    --app-sidebar-bg: linear-gradient(180deg, #07609a 0%, #054672 100%);
+    --app-sidebar-border: rgba(255, 255, 255, 0.14);
+    --app-sidebar-text: rgba(240, 249, 255, 0.9);
+    --app-sidebar-icon: rgba(186, 230, 253, 0.9);
+    --app-sidebar-hover-bg: rgba(255, 255, 255, 0.13);
+    --app-sidebar-hover-text: #ffffff;
+    --app-sidebar-active-bg: rgba(255, 255, 255, 0.2);
+    --app-sidebar-active-text: #ffffff;
+    --app-sidebar-active-icon: #7dd3fc;
+    --app-sidebar-active-ring: rgba(125, 211, 252, 0.35);
+    --app-sidebar-popup-bg: #064d7d;
     --app-tag-default-bg: #64748b;
     --app-tag-default-color: #ffffff;
     --app-table-header-bg: #07609a;
@@ -305,6 +321,17 @@ html.dark .clinic-sidebar-menu .ant-menu-submenu-selected > .ant-menu-submenu-ti
 }
 
 html.dark {
+    --app-sidebar-bg: linear-gradient(180deg, #0a2239 0%, #071728 100%);
+    --app-sidebar-border: rgba(148, 163, 184, 0.14);
+    --app-sidebar-text: rgba(226, 232, 240, 0.88);
+    --app-sidebar-icon: rgba(148, 197, 238, 0.84);
+    --app-sidebar-hover-bg: rgba(56, 189, 248, 0.13);
+    --app-sidebar-hover-text: #f8fafc;
+    --app-sidebar-active-bg: rgba(56, 189, 248, 0.2);
+    --app-sidebar-active-text: #f0f9ff;
+    --app-sidebar-active-icon: #38bdf8;
+    --app-sidebar-active-ring: rgba(56, 189, 248, 0.3);
+    --app-sidebar-popup-bg: #0c2742;
     --app-tag-default-bg: #475569;
     --app-tag-default-color: #f8fafc;
     --app-table-header-bg: #07598e;

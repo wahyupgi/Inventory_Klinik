@@ -480,24 +480,22 @@ function handleLogout(): void {
                 collapsible
                 :width="isTablet ? 72 : 244"
                 :collapsed-width="isTablet ? 72 : 76"
-                :theme="isDark ? 'dark' : 'light'"
-                class="sticky! top-0 z-30 h-screen self-start border-r"
-                :class="isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-white'"
+                theme="dark"
+                class="clinic-sidebar sticky! top-0 z-30 h-screen self-start border-r"
             >
                 <div class="flex h-full flex-col">
                     <div
-                        class="flex h-16 shrink-0 items-center gap-3 border-b px-4"
-                        :class="[
-                            isDark ? 'border-slate-800' : 'border-slate-200',
-                            isSiderCollapsed ? 'justify-center px-0' : '',
-                        ]"
+                        class="flex h-16 shrink-0 items-center gap-3 border-b border-white/15 px-4 dark:border-slate-700/50"
+                        :class="isSiderCollapsed ? 'justify-center px-0' : ''"
                     >
-                        <ClinicLogo size="md" />
+                        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/95 p-1.5 shadow-xs ring-1 ring-white/25 dark:bg-sky-950/70 dark:ring-sky-400/25">
+                            <ClinicLogo size="sm" class="h-7! w-7!" />
+                        </div>
                         <div v-if="!isSiderCollapsed" class="min-w-0 leading-tight">
-                            <div class="truncate text-[15px] font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                            <div class="truncate text-[15px] font-bold tracking-tight text-white">
                          Inventory Klinik
                             </div>
-                            <div class="mt-0.5 truncate text-[11px] font-semibold tracking-wide text-slate-500 dark:text-slate-400">
+                            <div class="mt-0.5 truncate text-[11px] font-semibold tracking-wide text-sky-100/80 dark:text-slate-300/80">
                                 {{ clinicName }}
                             </div>
                         </div>
@@ -508,12 +506,16 @@ function handleLogout(): void {
                             v-model:open-keys="siderOpenKeys"
                             :selected-keys="selectedKeys"
                             mode="inline"
-                            :theme="isDark ? 'dark' : 'light'"
+                            theme="dark"
                             class="clinic-sidebar-menu border-r-0!"
                             style="background: transparent"
                         >
                             <template v-for="item in navItems" :key="item.key">
-                                <a-sub-menu v-if="isNavGroup(item)" :key="item.key">
+                                <a-sub-menu
+                                    v-if="isNavGroup(item)"
+                                    :key="item.key"
+                                    popup-class-name="clinic-sidebar-popup"
+                                >
                                     <template #icon><ClinicNavIcon :name="item.icon" /></template>
                                     <template #title>{{ item.label }}</template>
                                     <a-menu-item
@@ -552,18 +554,19 @@ function handleLogout(): void {
                 :closable="false"
                 :body-style="{ padding: 0 }"
             >
-                <div class="flex h-full flex-col">
+                <div class="clinic-sidebar-surface flex h-full flex-col">
                     <div
-                        class="flex h-14 shrink-0 items-center justify-between gap-2 border-b px-4 sm:h-16"
-                        :class="isDark ? 'border-slate-800' : 'border-slate-200'"
+                        class="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/15 px-4 sm:h-16 dark:border-slate-700/50"
                     >
                         <div class="flex min-w-0 items-center gap-3">
-                            <ClinicLogo size="md" />
+                            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/95 p-1.5 shadow-xs ring-1 ring-white/25 dark:bg-sky-950/70 dark:ring-sky-400/25">
+                                <ClinicLogo size="sm" class="h-7! w-7!" />
+                            </div>
                             <div class="min-w-0 leading-tight">
-                                <div class="truncate text-[15px] font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                                <div class="truncate text-[15px] font-bold tracking-tight text-white">
                                 Inventory Klinik
                                 </div>
-                                <div class="mt-0.5 truncate text-[11px] font-semibold tracking-wide text-slate-500 dark:text-slate-400">
+                                <div class="mt-0.5 truncate text-[11px] font-semibold tracking-wide text-sky-100/80 dark:text-slate-300/80">
                                     {{ clinicName }}
                                 </div>
                             </div>
@@ -573,6 +576,7 @@ function handleLogout(): void {
                             type="text"
                             size="small"
                             aria-label="Tutup menu"
+                            class="text-white/85! hover:bg-white/15! hover:text-white!"
                             @click="navDrawerOpen = false"
                         >
                             <template #icon><CloseOutlined /></template>
@@ -584,7 +588,7 @@ function handleLogout(): void {
                             v-model:open-keys="drawerOpenKeys"
                             :selected-keys="selectedKeys"
                             mode="inline"
-                            :theme="isDark ? 'dark' : 'light'"
+                            theme="dark"
                             class="clinic-sidebar-menu border-r-0!"
                             style="background: transparent"
                         >
@@ -614,28 +618,27 @@ function handleLogout(): void {
                     </div>
 
                     <div
-                        class="shrink-0 border-t p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
-                        :class="isDark ? 'border-slate-800 bg-slate-900/50' : 'border-slate-200 bg-slate-50/70'"
+                        class="shrink-0 border-t border-white/15 bg-black/15 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] dark:border-slate-700/50 dark:bg-black/25"
                     >
                         <div class="mb-2.5 flex items-center gap-2.5">
                             <a-avatar
                                 :size="34"
-                                style="background-color: #1677ff; font-weight: 600"
-                                class="shrink-0"
+                                style="background-color: #20a7eb; font-weight: 600"
+                                class="shrink-0 ring-2 ring-white/25"
                             >
                                 {{ userInitials }}
                             </a-avatar>
                             <div class="min-w-0 flex-1 leading-tight">
-                                <div class="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+                                <div class="truncate text-sm font-medium text-white">
                                     {{ user?.name }}
                                 </div>
-                                <div class="truncate text-xs text-slate-500 dark:text-slate-400">
+                                <div class="truncate text-xs text-sky-100/80 dark:text-slate-300/80">
                                     {{ user?.job_title || primaryRole }}
                                 </div>
                             </div>
                         </div>
                         <div v-if="can('dashboard.view')" class="mb-2.5">
-                            <div class="mb-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            <div class="mb-1 text-[11px] font-medium text-sky-100/80 dark:text-slate-300/80">
                                 Periode KPI
                             </div>
                             <a-date-picker
@@ -651,11 +654,19 @@ function handleLogout(): void {
                             />
                         </div>
                         <div class="grid grid-cols-2 gap-2">
-                            <a-button size="small" @click="navigate('profile.edit')">
+                            <a-button
+                                size="small"
+                                class="border-white/25! bg-white/12! text-white! hover:border-white/40! hover:bg-white/20!"
+                                @click="navigate('profile.edit')"
+                            >
                                 <template #icon><UserOutlined /></template>
                                 Profil
                             </a-button>
-                            <a-button size="small" danger @click="handleLogout">
+                            <a-button
+                                size="small"
+                                class="border-rose-300/40! bg-rose-500/20! text-rose-100! hover:border-rose-300/60! hover:bg-rose-500/35! hover:text-white!"
+                                @click="handleLogout"
+                            >
                                 <template #icon><LogoutOutlined /></template>
                                 Keluar
                             </a-button>
