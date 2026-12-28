@@ -36,8 +36,8 @@ function submitPassword(): void {
     });
 }
 
-function handleThemeSwitch(checked: boolean | string | number): void {
-    setTheme(checked ? 'dark' : 'light');
+function handleThemeSwitch(checked: boolean | string | number, event?: Event): void {
+    setTheme(checked ? 'dark' : 'light', true, event);
 }
 </script>
 
@@ -172,7 +172,7 @@ function handleThemeSwitch(checked: boolean | string | number): void {
                                 Preferensi tema disimpan otomatis pada akun Anda.
                             </div>
                         </div>
-                        <a-switch :checked="isDark" @change="handleThemeSwitch" />
+                        <a-switch class="clinic-theme-switch" :checked="isDark" @change="handleThemeSwitch" />
                     </div>
                 </a-card>
 

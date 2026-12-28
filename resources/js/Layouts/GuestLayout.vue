@@ -14,9 +14,11 @@ const { isDark, antdThemeConfig, toggleTheme } = useTheme();
         >
             <div class="absolute top-3 right-3 flex items-center gap-2 sm:top-4 sm:right-4">
                 <a-tooltip :title="isDark ? 'Mode Terang' : 'Mode Gelap'">
-                    <a-button shape="circle" @click="toggleTheme">
+                    <a-button shape="circle" class="clinic-theme-btn" @click="toggleTheme">
                         <template #icon>
-                            <ClinicNavIcon :name="isDark ? 'sun' : 'moon'" size="sm" />
+                            <Transition name="theme-icon-swap" mode="out-in">
+                                <ClinicNavIcon :key="isDark ? 'sun' : 'moon'" :name="isDark ? 'sun' : 'moon'" size="sm" />
+                            </Transition>
                         </template>
                     </a-button>
                 </a-tooltip>

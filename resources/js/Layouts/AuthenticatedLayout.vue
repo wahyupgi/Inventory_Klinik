@@ -460,6 +460,10 @@ function navigate(routeName: string): void {
     router.visit(route(routeName));
 }
 
+function handleThemeChange(_checked: boolean | string | number, event?: Event): void {
+    toggleTheme(event);
+}
+
 function handleLogout(): void {
     router.post(route('logout'));
 }
@@ -704,7 +708,12 @@ function handleLogout(): void {
 
                     <div class="flex shrink-0 items-center gap-1.5 sm:gap-3">
                         <a-tooltip :title="isDark ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Gelap'">
-                            <a-switch :checked="isDark" :size="isPhone ? 'small' : 'default'" @change="toggleTheme">
+                            <a-switch
+                                class="clinic-theme-switch"
+                                :checked="isDark"
+                                :size="isPhone ? 'small' : 'default'"
+                                @change="handleThemeChange"
+                            >
                                 <template #checkedChildren><ClinicNavIcon name="moon" size="xs" /></template>
                                 <template #unCheckedChildren><ClinicNavIcon name="sun" size="xs" /></template>
                             </a-switch>
