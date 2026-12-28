@@ -3,6 +3,10 @@ import { onMounted, onUnmounted, ref, watch } from 'vue';
 import Chart from 'chart.js/auto';
 import type { ChartData, ChartOptions } from 'chart.js';
 
+Chart.defaults.font.family =
+    "'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+Chart.defaults.font.weight = 600;
+
 const props = withDefaults(
     defineProps<{
         type: 'line' | 'bar' | 'doughnut';

@@ -66,6 +66,7 @@ export function useTheme() {
             borderRadius: 8,
             fontFamily:
                 "'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+            fontWeightStrong: 700,
             colorBgLayout: isDark.value ? '#0b1120' : '#f4f6f8',
             colorBgContainer: isDark.value ? '#111827' : '#ffffff',
             colorBgElevated: isDark.value ? '#1f2937' : '#ffffff',

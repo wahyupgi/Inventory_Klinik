@@ -33,14 +33,11 @@ createInertiaApp({
             hoverDelay: 50,
         },
     },
+    layout: (name) => (name.startsWith('Auth/') ? GuestLayout : AuthenticatedLayout),
     resolve: (name) => {
         const page = pages[`./Pages/${name}.vue`];
         if (!page) {
             throw new Error(`Inertia page not found: ./Pages/${name}.vue`);
-        }
-
-        if (page.default.layout === undefined) {
-            page.default.layout = name.startsWith('Auth/') ? GuestLayout : AuthenticatedLayout;
         }
 
         return page;

@@ -6,6 +6,10 @@
 @theme {
     --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
         sans-serif;
+    --font-weight-normal: 600;
+    --font-weight-medium: 600;
+    --font-weight-semibold: 600;
+    --font-weight-bold: 700;
     --color-brand-primary: #1677ff;
     --color-brand-secondary: #3b82f6;
 }
@@ -16,6 +20,9 @@ body {
     padding: 0;
     overflow-x: clip;
     font-family: var(--font-sans);
+    font-weight: 600;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     background-color: #f4f6f8;
     color: #1f2937;
     transition: background-color 0.2s ease, color 0.2s ease;
@@ -55,12 +62,58 @@ html.dark {
     --app-table-header-split: rgba(255, 255, 255, 0.2);
 }
 
+/* Global semi-bold typography baseline for Ant Design Vue components */
+html body .ant-typography,
+html body .ant-btn,
+html body .ant-menu,
+html body .ant-menu .ant-menu-item,
+html body .ant-menu .ant-menu-submenu-title,
+html body .ant-table-wrapper .ant-table,
+html body .ant-table-wrapper .ant-table-tbody > tr > td,
+html body .ant-input,
+html body .ant-input-affix-wrapper > input.ant-input,
+html body .ant-input-number .ant-input-number-input,
+html body .ant-select,
+html body .ant-select-dropdown .ant-select-item,
+html body .ant-picker,
+html body .ant-picker .ant-picker-input > input,
+html body .ant-tabs .ant-tabs-tab,
+html body .ant-form-item .ant-form-item-label > label,
+html body .ant-descriptions,
+html body .ant-descriptions .ant-descriptions-item-label,
+html body .ant-descriptions .ant-descriptions-item-content,
+html body .ant-card,
+html body .ant-modal,
+html body .ant-drawer,
+html body .ant-segmented,
+html body .ant-segmented .ant-segmented-item,
+html body .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item,
+html body .ant-alert,
+html body .ant-pagination,
+html body .ant-statistic .ant-statistic-title,
+html body .ant-empty .ant-empty-description {
+    font-weight: 600;
+}
+
+html body h1,
+html body h2,
+html body h3,
+html body h4,
+html body b,
+html body strong,
+html body .ant-table-wrapper .ant-table .ant-table-thead > tr > th,
+html body .ant-card .ant-card-head-title,
+html body .ant-modal .ant-modal-title,
+html body .ant-drawer .ant-drawer-title {
+    font-weight: 700;
+}
+
 /* Solid filled style for Ant Design tags */
 span.ant-tag:where(:not(.ant-tag-checkable):not(.ant-tag-has-color):not([class*='-inverse'])) {
     color: var(--app-tag-default-color);
     background-color: var(--app-tag-default-bg);
     border-color: transparent;
-    font-weight: 500;
+    font-weight: 600;
 }
 
 span.ant-tag:where(:not(.ant-tag-checkable):not(.ant-tag-has-color):not([class*='-inverse'])) a,
