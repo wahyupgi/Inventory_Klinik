@@ -6,7 +6,9 @@ use App\Enums\MovementType;
 use App\Models\StockBalance;
 use App\Models\StockMovement;
 use App\Models\User;
+use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 
@@ -112,5 +114,44 @@ class InventoryLedgerService
             'created_by' => $actor->id,
             'moved_at' => $effectiveMovedAt,
         ]);
+    }
+
+    /**
+     * Synchronize the date portion of moved_at (preserving time-of-day) when a posted
+     * document's transaction date is corrected without changing stock quantities.
+     */
+    public function syncMovementDate(
+        string $referenceType,
+        int $referenceId,
+        MovementType $movementType,
+        CarbonInterface $transactionDate,
+    ): int {
+        $targetDate = $transactionDate->toDateString();
+
+        $rows = DB::table('stock_movements')
+            ->where('reference_type', $referenceType)
+            ->where('reference_id', $referenceId)
+            ->where('movement_type', $movementType->value)
+            ->get(['id', 'moved_at']);
+
+        $updated = 0;
+
+        foreach ($rows as $row) {
+            $current = $row->moved_at ? Carbon::parse((string) $row->moved_at) : now();
+            if ($current->toDateString() === $targetDate) {
+                continue;
+            }
+
+            $newMovedAt = Carbon::parse($targetDate)
+                ->setTime($current->hour, $current->minute, $current->second);
+
+            DB::table('stock_movements')
+                ->where('id', $row->id)
+                ->update(['moved_at' => $newMovedAt->format('Y-m-d H:i:s')]);
+
+            $updated++;
+        }
+
+        return $updated;
     }
 }

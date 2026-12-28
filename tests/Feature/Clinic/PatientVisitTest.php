@@ -8,6 +8,7 @@ use App\Models\Item;
 use App\Models\ItemBatch;
 use App\Models\ItemCategory;
 use App\Models\PatientVisit;
+use App\Models\StockMovement;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\Inventory\GoodsReceiptService;
@@ -371,5 +372,48 @@ class PatientVisitTest extends TestCase
         $this->assertSame(1.0, (float) $updatedLine->conversion_factor);
         $this->assertSame(3.0, (float) $updatedLine->qty);
         $this->assertSame(97.0, (float) ItemBatch::query()->where('item_id', $amox->id)->sum('qty_remaining'));
+    }
+
+    public function test_backdated_patient_visit_records_stock_movement_on_visit_date_and_shows_in_dashboard_month(): void
+    {
+        $visitDate = '2026-11-28';
+
+        $this->actingAs($this->nurse)
+            ->post(route('patient-visits.store'), [
+                'visit_date' => $visitDate,
+                'employee_name' => 'Siti Aminah',
+                'department' => 'QA',
+                'complaint' => 'Pusing',
+                'items' => [
+                    [
+                        'item_id' => $this->medicine->id,
+                        'input_unit_id' => $this->tab->id,
+                        'qty' => 2,
+                    ],
+                ],
+            ])
+            ->assertSessionHas('success');
+
+        $visit = PatientVisit::query()->where('employee_name', 'Siti Aminah')->firstOrFail();
+        $movement = StockMovement::query()
+            ->where('reference_type', 'goods_issue')
+            ->where('reference_id', $visit->goods_issue_id)
+            ->firstOrFail();
+
+        $this->assertSame($visitDate, $movement->moved_at?->toDateString());
+
+        $this->actingAs($this->nurse)
+            ->get('/dashboard?range=month&year=2026&month=11')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Dashboard/Index')
+                ->where('range', 'month')
+                ->where('year', 2026)
+                ->where('month', 11)
+                ->where('charts.visitTrend.total.27', 1)
+                ->where('charts.stockFlow.stock_out.27', 2)
+                ->where('charts.topMedicines.0.name', $this->medicine->name)
+                ->where('charts.topMedicines.0.qty', 2)
+            );
     }
 }

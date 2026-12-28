@@ -31,6 +31,9 @@ const props = defineProps<{
     metrics: DashboardMetrics;
     charts: DashboardCharts;
     range: string;
+    year: number;
+    month: number;
+    periodLabel: string;
     lastUpdatedAt: string;
     recentVisits: DashboardRecentVisit[];
     lowStockItems: LowStockSuggestion[];
@@ -41,22 +44,17 @@ const props = defineProps<{
 const { isDark } = useTheme();
 const { isPhone } = useBreakpoint();
 
-const selectedRange = ref<string>(props.range || '14d');
+const selectedRange = ref<string>(props.range || 'month');
 const autoRefresh = ref<boolean>(true);
 const isRefreshing = ref<boolean>(false);
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 
 watch(
     () => props.range,
-    (next) => {
-        selectedRange.value = next || '14d';
+    (nextRange) => {
+        selectedRange.value = String(nextRange || 'month');
     }
 );
-
-const lastUpdatedLabel = computed(() => {
-    if (!props.lastUpdatedAt) return '-';
-    return dayjs(props.lastUpdatedAt).format('HH:mm:ss');
-});
 
 function refreshLive(): void {
     if (isRefreshing.value) return;
@@ -69,6 +67,9 @@ function refreshLive(): void {
             'firstAidKits',
             'recentVisits',
             'range',
+            'year',
+            'month',
+            'periodLabel',
             'lastUpdatedAt',
         ],
         onFinish: () => {
@@ -78,11 +79,13 @@ function refreshLive(): void {
 }
 
 function handleRangeChange(nextRange: string | number): void {
-    selectedRange.value = String(nextRange);
+    const target = String(nextRange);
+    selectedRange.value = target;
     isRefreshing.value = true;
+
     router.get(
         route('dashboard'),
-        { range: selectedRange.value },
+        { range: target },
         {
             preserveScroll: true,
             preserveState: true,
@@ -196,7 +199,12 @@ const visitTrendOptions = computed<ChartOptions>(() => ({
     scales: {
         x: {
             grid: { display: false },
-            ticks: { color: textColor.value, font: { size: 10 }, maxRotation: 0, autoSkip: true },
+            ticks: {
+                color: textColor.value,
+                font: { size: 10 },
+                maxRotation: 0,
+                autoSkip: isPhone.value || selectedRange.value !== 'year',
+            },
         },
         y: {
             beginAtZero: true,
@@ -243,7 +251,12 @@ const stockFlowOptions = computed<ChartOptions>(() => ({
     scales: {
         x: {
             grid: { display: false },
-            ticks: { color: textColor.value, font: { size: 10 }, maxRotation: 0, autoSkip: true },
+            ticks: {
+                color: textColor.value,
+                font: { size: 10 },
+                maxRotation: 0,
+                autoSkip: isPhone.value || selectedRange.value !== 'year',
+            },
         },
         y: {
             beginAtZero: true,
@@ -360,11 +373,7 @@ const stockHealthOptions = computed<ChartOptions>(() => ({
     },
 }));
 
-const rangeLabel = computed(() => {
-    if (selectedRange.value === '7d') return '7 Hari Terakhir';
-    if (selectedRange.value === '30d') return '30 Hari Terakhir';
-    return '14 Hari Terakhir';
-});
+const rangeLabel = computed(() => props.periodLabel || dayjs().format('MMMM YYYY'));
 
 function formatQty(value: number | null | undefined): string {
     if (value === null || value === undefined) return '0';
@@ -425,54 +434,28 @@ function go(routeName: string, params: Record<string, string> = {}): void {
 
     <!-- Real-Time Control Bar -->
     <a-card :bordered="false" class="mb-4 shadow-xs" :body-style="{ padding: '10px 16px' }">
-        <div class="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
-            <div class="flex items-center justify-between gap-2.5 text-xs md:justify-start">
-                <div class="flex min-w-0 items-center gap-2">
-                    <span class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                        <span class="relative flex h-2 w-2">
-                            <span
-                                v-if="autoRefresh"
-                                class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"
-                            />
-                            <span
-                                class="relative inline-flex h-2 w-2 rounded-full"
-                                :class="autoRefresh ? 'bg-emerald-500' : 'bg-slate-400'"
-                            />
-                        </span>
-                        {{ autoRefresh ? 'Live' : 'Dijeda' }}
-                    </span>
-                    <span class="truncate text-slate-500 dark:text-slate-400">
-                        Diperbarui <strong class="font-medium text-slate-700 dark:text-slate-200">{{ lastUpdatedLabel }}</strong>
-                    </span>
-                </div>
-
-                <a-button size="small" class="shrink-0 md:hidden" :loading="isRefreshing" @click="refreshLive">
-                    <template #icon><SyncOutlined :spin="isRefreshing" /></template>
-                    Segarkan
-                </a-button>
+        <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div class="w-full min-w-0 sm:w-auto">
+                <a-segmented
+                    :value="selectedRange"
+                    size="small"
+                    :block="isPhone"
+                    :options="[
+                        { label: 'Minggu', value: 'week' },
+                        { label: 'Bulan', value: 'month' },
+                        { label: 'Tahun', value: 'year' },
+                    ]"
+                    @change="handleRangeChange"
+                />
             </div>
 
-            <div class="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 md:justify-end">
-                <div class="min-w-0 flex-1 sm:flex-none">
-                    <a-segmented
-                        :value="selectedRange"
-                        size="small"
-                        :block="isPhone"
-                        :options="[
-                            { label: '7 Hari', value: '7d' },
-                            { label: '14 Hari', value: '14d' },
-                            { label: '30 Hari', value: '30d' },
-                        ]"
-                        @change="handleRangeChange"
-                    />
-                </div>
-
+            <div class="flex items-center justify-between gap-2.5 sm:justify-end">
                 <div class="flex shrink-0 items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                     <span>Auto-refresh</span>
                     <a-switch v-model:checked="autoRefresh" size="small" />
                 </div>
 
-                <a-button size="small" class="hidden shrink-0 md:inline-flex" :loading="isRefreshing" @click="refreshLive">
+                <a-button size="small" class="shrink-0" :loading="isRefreshing" @click="refreshLive">
                     <template #icon><SyncOutlined :spin="isRefreshing" /></template>
                     Segarkan
                 </a-button>
@@ -485,9 +468,9 @@ function go(routeName: string, params: Record<string, string> = {}): void {
         <a-col :xs="12" :sm="12" :xl="6">
             <div class="h-full cursor-pointer transition hover:-translate-y-0.5" @click="go('patient-visits.index')">
                 <StatCard
-                    title="Pasien Hari Ini"
-                    :value="props.metrics.visits_today"
-                    :description="`${props.metrics.visits_this_month} kunjungan bulan ini`"
+                    :title="`Kunjungan (${rangeLabel})`"
+                    :value="props.metrics.visits_in_period"
+                    :description="`${props.metrics.visits_with_medicine_in_period} diberi obat • Hari ini: ${props.metrics.visits_today}`"
                     tone="primary"
                     :icon="HeartOutlined"
                 />
@@ -551,7 +534,7 @@ function go(routeName: string, params: Record<string, string> = {}): void {
         </a-col>
 
         <a-col :xs="24" :lg="12">
-            <a-card title="Arus Obat Masuk vs Keluar" :bordered="false" class="h-full shadow-xs">
+            <a-card title="Obat Masuk dan Keluar" :bordered="false" class="h-full shadow-xs">
                 <template #extra>
                     <a-tag color="cyan" class="m-0">{{ rangeLabel }}</a-tag>
                 </template>

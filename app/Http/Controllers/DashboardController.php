@@ -6,6 +6,7 @@ use App\Enums\BatchStatus;
 use App\Enums\MovementType;
 use App\Models\AuditLog;
 use App\Models\FirstAidKit;
+use App\Models\FirstAidKitInspection;
 use App\Models\FirstAidKitItem;
 use App\Models\Item;
 use App\Models\ItemBatch;
@@ -15,6 +16,7 @@ use App\Models\StockMovement;
 use App\Models\StorageLocation;
 use App\Models\SystemSetting;
 use App\Models\Warehouse;
+use App\Services\Analytics\KpiPeriodService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,29 +26,80 @@ use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, KpiPeriodService $kpiService): Response
     {
         Gate::authorize('dashboard.view');
 
-        $rangeInput = (string) $request->input('range', '14d');
-        $rangeDaysMap = [
-            '7d' => 7,
-            '14d' => 14,
-            '30d' => 30,
-        ];
-        if (! array_key_exists($rangeInput, $rangeDaysMap)) {
-            $rangeInput = '14d';
+        $today = today();
+
+        $monthShortLabels = KpiPeriodService::MONTH_SHORT_LABELS;
+        $monthFullLabels = KpiPeriodService::MONTH_FULL_LABELS;
+
+        $rangeInput = (string) $request->input('range', 'month');
+        if ($rangeInput === '7d') {
+            $rangeInput = 'week';
         }
-        $rangeDays = $rangeDaysMap[$rangeInput];
+        $allowedRanges = ['week', 'month', 'year'];
+        if (! in_array($rangeInput, $allowedRanges, true)) {
+            $rangeInput = 'month';
+        }
+
+        $maxAllowedYear = $today->year + 1;
+        $prefPeriod = (string) ($request->user()?->preferences['kpi_period'] ?? '');
+        if (preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $prefPeriod, $matches) === 1) {
+            $selectedYear = (int) $matches[1];
+            $selectedMonth = (int) $matches[2];
+        } else {
+            $selectedYear = $today->year;
+            $selectedMonth = $today->month;
+        }
+
+        if ($request->filled('year')) {
+            $overrideYear = (int) $request->input('year');
+            if ($overrideYear >= 2020 && $overrideYear <= $maxAllowedYear) {
+                $selectedYear = $overrideYear;
+            }
+        }
+        if ($request->filled('month')) {
+            $overrideMonth = (int) $request->input('month');
+            if ($overrideMonth >= 1 && $overrideMonth <= 12) {
+                $selectedMonth = $overrideMonth;
+            }
+        }
+        if ($selectedYear < 2020 || $selectedYear > $maxAllowedYear) {
+            $selectedYear = $today->year;
+        }
 
         $warehouse = Warehouse::defaultActive();
         $warningDays = (int) SystemSetting::getValue('expiry_warning_days', 60);
-        $today = today();
         $warningDate = $today->copy()->addDays($warningDays);
-        $startDate = $today->copy()->subDays($rangeDays - 1);
-        $startDateStr = $startDate->toDateString();
         $todayStr = $today->toDateString();
         $warehouseId = $warehouse?->id;
+
+        if ($rangeInput === 'year') {
+            $startDate = Carbon::create($selectedYear, 1, 1)->startOfDay();
+            $endDate = Carbon::create($selectedYear, 12, 31)->endOfDay();
+            $periodLabel = "Jan – Des {$selectedYear}";
+        } elseif ($rangeInput === 'month') {
+            $startDate = Carbon::create($selectedYear, $selectedMonth, 1)->startOfDay();
+            $endDate = $startDate->copy()->endOfMonth();
+            $periodLabel = "{$monthFullLabels[$selectedMonth]} {$selectedYear}";
+        } else {
+            if ($selectedYear === $today->year && $selectedMonth === $today->month) {
+                $endDate = $today->copy()->endOfDay();
+            } else {
+                $endDate = Carbon::create($selectedYear, $selectedMonth, 1)->endOfMonth();
+            }
+            $startDate = $endDate->copy()->subDays(6)->startOfDay();
+            if ($startDate->month === $endDate->month && $startDate->year === $endDate->year) {
+                $periodLabel = $startDate->format('d').' – '.$endDate->format('d').' '.$monthShortLabels[(int) $endDate->month].' '.$endDate->year;
+            } else {
+                $periodLabel = $startDate->format('d').' '.$monthShortLabels[(int) $startDate->month].' – '.$endDate->format('d').' '.$monthShortLabels[(int) $endDate->month].' '.$endDate->year;
+            }
+        }
+
+        $startDateStr = $startDate->toDateString();
+        $endDateStr = $endDate->toDateString();
 
         if ($warehouseId) {
             $summary = DB::selectOne(
@@ -155,45 +208,114 @@ class DashboardController extends Controller
                 ->all();
         }
 
-        // Daily date axis (zero-filled, Indonesian short date labels)
-        $dateKeys = [];
+        // Active-period charts & metrics
         $dateLabels = [];
-        $visitTotalMap = [];
-        $visitWithMedMap = [];
-        $stockInMap = [];
-        $stockOutMap = [];
-
-        for ($i = 0; $i < $rangeDays; $i++) {
-            $cursor = $startDate->copy()->addDays($i);
-            $key = $cursor->toDateString();
-            $dateKeys[] = $key;
-            $dateLabels[] = $cursor->locale('id')->translatedFormat('d M');
-            $visitTotalMap[$key] = 0;
-            $visitWithMedMap[$key] = 0;
-            $stockInMap[$key] = 0.0;
-            $stockOutMap[$key] = 0.0;
-        }
-
-        // Chart 1: Patient visit trend
-        $visitsInRange = PatientVisit::query()
-            ->whereDate('visit_date', '>=', $startDateStr)
-            ->whereDate('visit_date', '<=', $todayStr)
-            ->withCount('items')
-            ->get(['id', 'visit_date', 'department']);
-
+        $visitTotalSeries = [];
+        $visitWithMedSeries = [];
+        $stockInSeries = [];
+        $stockOutSeries = [];
         $departmentCounts = [];
-        foreach ($visitsInRange as $visit) {
-            $key = $visit->visit_date?->toDateString();
-            if ($key !== null && array_key_exists($key, $visitTotalMap)) {
-                $visitTotalMap[$key]++;
-                if ((int) ($visit->items_count ?? 0) > 0) {
-                    $visitWithMedMap[$key]++;
+
+        $visitsInPeriodCount = 0;
+        $visitsWithMedicineInPeriodCount = 0;
+        $stockInInPeriod = 0.0;
+        $stockOutInPeriod = 0.0;
+        $p3kInspectionsInPeriodCount = 0;
+
+        if ($rangeInput === 'year') {
+            $yearly = $kpiService->yearlyBreakdown($selectedYear, $warehouseId);
+            $dateLabels = $yearly['labels'];
+            $visitTotalSeries = $yearly['visits_total_series'];
+            $visitWithMedSeries = $yearly['visits_with_medicine_series'];
+            $stockInSeries = $yearly['stock_in_series'];
+            $stockOutSeries = $yearly['stock_out_series'];
+            $departmentCounts = $yearly['department_counts'];
+
+            $visitsInPeriodCount = $yearly['totals']['visits_total'];
+            $visitsWithMedicineInPeriodCount = $yearly['totals']['visits_with_medicine'];
+            $stockInInPeriod = $yearly['totals']['stock_in'];
+            $stockOutInPeriod = $yearly['totals']['stock_out'];
+            $p3kInspectionsInPeriodCount = $yearly['totals']['p3k_inspections'];
+        } else {
+            $visitTotalMap = [];
+            $visitWithMedMap = [];
+            $stockInMap = [];
+            $stockOutMap = [];
+
+            $cursor = $startDate->copy()->startOfDay();
+            $endDay = $endDate->copy()->startOfDay();
+            while ($cursor->lte($endDay)) {
+                $key = $cursor->toDateString();
+                $dateLabels[] = $cursor->format('d').' '.$monthShortLabels[(int) $cursor->month];
+                $visitTotalMap[$key] = 0;
+                $visitWithMedMap[$key] = 0;
+                $stockInMap[$key] = 0.0;
+                $stockOutMap[$key] = 0.0;
+                $cursor->addDay();
+            }
+
+            $visitsInRange = PatientVisit::query()
+                ->whereDate('visit_date', '>=', $startDateStr)
+                ->whereDate('visit_date', '<=', $endDateStr)
+                ->withCount('items')
+                ->get(['id', 'visit_date', 'department']);
+
+            foreach ($visitsInRange as $visit) {
+                $key = $visit->visit_date?->toDateString();
+                if ($key !== null && array_key_exists($key, $visitTotalMap)) {
+                    $visitTotalMap[$key]++;
+                    $visitsInPeriodCount++;
+                    if ((int) ($visit->items_count ?? 0) > 0) {
+                        $visitWithMedMap[$key]++;
+                        $visitsWithMedicineInPeriodCount++;
+                    }
+                }
+
+                $dept = trim((string) ($visit->department ?? ''));
+                $deptLabel = $dept !== '' ? $dept : 'Umum / Lainnya';
+                $departmentCounts[$deptLabel] = ($departmentCounts[$deptLabel] ?? 0) + 1;
+            }
+
+            if ($warehouseId) {
+                $movementsInRange = StockMovement::query()
+                    ->where('warehouse_id', $warehouseId)
+                    ->whereDate('moved_at', '>=', $startDateStr)
+                    ->whereDate('moved_at', '<=', $endDateStr)
+                    ->whereIn('movement_type', [
+                        MovementType::RECEIPT->value,
+                        MovementType::ISSUE->value,
+                        MovementType::RETURN_OUT->value,
+                    ])
+                    ->get(['moved_at', 'movement_type', 'qty_change']);
+
+                foreach ($movementsInRange as $movement) {
+                    $key = $movement->moved_at ? Carbon::parse($movement->moved_at)->toDateString() : null;
+                    if ($key === null || ! array_key_exists($key, $stockInMap)) {
+                        continue;
+                    }
+                    $change = (float) $movement->qty_change;
+                    if ($movement->movement_type === MovementType::RECEIPT && $change > 0) {
+                        $stockInMap[$key] += $change;
+                        $stockInInPeriod += $change;
+                    } elseif (in_array($movement->movement_type, [MovementType::ISSUE, MovementType::RETURN_OUT], true)) {
+                        $absChange = abs($change);
+                        $stockOutMap[$key] += $absChange;
+                        $stockOutInPeriod += $absChange;
+                    }
                 }
             }
 
-            $dept = trim((string) ($visit->department ?? ''));
-            $deptLabel = $dept !== '' ? $dept : 'Umum / Lainnya';
-            $departmentCounts[$deptLabel] = ($departmentCounts[$deptLabel] ?? 0) + 1;
+            $p3kInspectionsInPeriodCount = FirstAidKitInspection::query()
+                ->whereDate('inspected_at', '>=', $startDateStr)
+                ->whereDate('inspected_at', '<=', $endDateStr)
+                ->count();
+
+            $visitTotalSeries = array_values($visitTotalMap);
+            $visitWithMedSeries = array_values($visitWithMedMap);
+            $stockInSeries = array_map(fn (float $v): float => round($v, 2), array_values($stockInMap));
+            $stockOutSeries = array_map(fn (float $v): float => round($v, 2), array_values($stockOutMap));
+            $stockInInPeriod = round($stockInInPeriod, 2);
+            $stockOutInPeriod = round($stockOutInPeriod, 2);
         }
 
         // Chart 4: Visits by department (top 5 + Lainnya)
@@ -216,40 +338,16 @@ class DashboardController extends Controller
             $deptValues[] = $otherCount;
         }
 
-        // Chart 2: Stock flow (in vs out) & Chart 3: Top 5 medicines used
+        // Chart 3: Top 5 medicines used in active period
         $topMedicines = [];
         if ($warehouseId) {
-            $movementsInRange = StockMovement::query()
-                ->where('warehouse_id', $warehouseId)
-                ->whereDate('moved_at', '>=', $startDateStr)
-                ->whereDate('moved_at', '<=', $todayStr)
-                ->whereIn('movement_type', [
-                    MovementType::RECEIPT->value,
-                    MovementType::ISSUE->value,
-                    MovementType::RETURN_OUT->value,
-                ])
-                ->get(['moved_at', 'movement_type', 'qty_change']);
-
-            foreach ($movementsInRange as $movement) {
-                $key = $movement->moved_at ? Carbon::parse($movement->moved_at)->toDateString() : null;
-                if ($key === null || ! array_key_exists($key, $stockInMap)) {
-                    continue;
-                }
-                $change = (float) $movement->qty_change;
-                if ($movement->movement_type === MovementType::RECEIPT && $change > 0) {
-                    $stockInMap[$key] += $change;
-                } elseif (in_array($movement->movement_type, [MovementType::ISSUE, MovementType::RETURN_OUT], true)) {
-                    $stockOutMap[$key] += abs($change);
-                }
-            }
-
             $topRows = StockMovement::query()
                 ->join('items', 'items.id', '=', 'stock_movements.item_id')
                 ->leftJoin('units', 'units.id', '=', 'items.base_unit_id')
                 ->where('stock_movements.warehouse_id', $warehouseId)
                 ->where('stock_movements.movement_type', MovementType::ISSUE->value)
                 ->whereDate('stock_movements.moved_at', '>=', $startDateStr)
-                ->whereDate('stock_movements.moved_at', '<=', $todayStr)
+                ->whereDate('stock_movements.moved_at', '<=', $endDateStr)
                 ->selectRaw('items.name as item_name, COALESCE(units.code, \'\') as unit_code, SUM(ABS(stock_movements.qty_change)) as total_qty')
                 ->groupBy('items.id', 'items.name', 'units.code')
                 ->orderByDesc('total_qty')
@@ -365,17 +463,22 @@ class DashboardController extends Controller
                 'p3k_needs_attention' => $p3kNeedsAttention,
                 'visits_today' => $visitsToday,
                 'visits_this_month' => $visitsThisMonth,
+                'visits_in_period' => $visitsInPeriodCount,
+                'visits_with_medicine_in_period' => $visitsWithMedicineInPeriodCount,
+                'stock_in_in_period' => $stockInInPeriod,
+                'stock_out_in_period' => $stockOutInPeriod,
+                'p3k_inspections_in_period' => $p3kInspectionsInPeriodCount,
             ],
             'charts' => [
                 'visitTrend' => [
                     'labels' => $dateLabels,
-                    'total' => array_values($visitTotalMap),
-                    'with_medicine' => array_values($visitWithMedMap),
+                    'total' => $visitTotalSeries,
+                    'with_medicine' => $visitWithMedSeries,
                 ],
                 'stockFlow' => [
                     'labels' => $dateLabels,
-                    'stock_in' => array_map(fn (float $v): float => round($v, 2), array_values($stockInMap)),
-                    'stock_out' => array_map(fn (float $v): float => round($v, 2), array_values($stockOutMap)),
+                    'stock_in' => $stockInSeries,
+                    'stock_out' => $stockOutSeries,
                 ],
                 'topMedicines' => $topMedicines,
                 'visitsByDepartment' => [
@@ -385,6 +488,9 @@ class DashboardController extends Controller
                 'stockHealth' => $stockHealth,
             ],
             'range' => $rangeInput,
+            'year' => $selectedYear,
+            'month' => $selectedMonth,
+            'periodLabel' => $periodLabel,
             'lastUpdatedAt' => now()->toIso8601String(),
             'recentVisits' => $recentVisits,
             'lowStockItems' => $lowStockItems,

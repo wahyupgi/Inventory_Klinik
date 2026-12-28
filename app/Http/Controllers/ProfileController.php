@@ -68,6 +68,7 @@ class ProfileController extends Controller
             [
                 'theme' => 'light',
                 'sidebar_collapsed' => false,
+                'kpi_period' => today()->format('Y-m'),
             ],
             $user->preferences ?? [],
             $request->validated(),

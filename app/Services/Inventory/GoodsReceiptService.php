@@ -106,6 +106,7 @@ class GoodsReceiptService
             }
 
             $oldValues = $locked->only(['supplier_id', 'source_name', 'receipt_date', 'supplier_invoice_no', 'notes']);
+            $oldReceiptDate = $locked->receipt_date?->toDateString();
             $receiptDate = Carbon::parse((string) $data['receipt_date']);
             $preparedLines = $this->prepareLines($data['items'] ?? [], $receiptDate);
 
@@ -131,6 +132,10 @@ class GoodsReceiptService
             $linesChanged = true;
 
             if ($isPosted) {
+                $hasExplicitBatch = collect($data['items'] ?? [])->contains(
+                    fn ($line): bool => $this->nullableTrim($line['batch_number'] ?? null) !== null
+                );
+
                 $existingSignature = $this->buildLineSignature(
                     $locked->items()->get()->map(fn ($line): array => [
                         'item_id' => (int) $line->item_id,
@@ -138,7 +143,8 @@ class GoodsReceiptService
                         'input_qty' => number_format((float) $line->input_qty, 4, '.', ''),
                         'expiry_date' => $line->expiry_date?->toDateString() ?? '',
                         'batch_number' => (string) ($line->batch_number ?? ''),
-                    ])->all()
+                    ])->all(),
+                    $hasExplicitBatch,
                 );
 
                 $newSignature = $this->buildLineSignature(
@@ -148,7 +154,8 @@ class GoodsReceiptService
                         'input_qty' => (string) $line['input_qty'],
                         'expiry_date' => (string) ($line['expiry_date'] ?? ''),
                         'batch_number' => (string) ($line['batch_number'] ?? ''),
-                    ], $preparedLines)
+                    ], $preparedLines),
+                    $hasExplicitBatch,
                 );
 
                 $linesChanged = $existingSignature !== $newSignature;
@@ -177,7 +184,24 @@ class GoodsReceiptService
                 $locked->items()->createMany($preparedLines);
 
                 if ($isPosted) {
-                    $this->applyPostedLines($locked, $actor, now());
+                    $this->applyPostedLines($locked, $actor, $this->resolveMovementAt($locked, now()));
+                }
+            } else {
+                $this->ledgerService->syncMovementDate(
+                    referenceType: 'goods_receipt',
+                    referenceId: (int) $locked->id,
+                    movementType: MovementType::RECEIPT,
+                    transactionDate: $receiptDate,
+                );
+
+                if ($oldReceiptDate !== null && $oldReceiptDate !== $receiptDate->toDateString()) {
+                    $batchIds = $locked->items()->whereNotNull('batch_id')->pluck('batch_id')->unique()->all();
+                    if ($batchIds !== []) {
+                        ItemBatch::query()
+                            ->whereIn('id', $batchIds)
+                            ->whereDate('received_date', $oldReceiptDate)
+                            ->update(['received_date' => $receiptDate->toDateString()]);
+                    }
                 }
             }
 
@@ -252,7 +276,8 @@ class GoodsReceiptService
             }
 
             $postedAt = now();
-            $linesCount = $this->applyPostedLines($locked, $actor, $postedAt);
+            $movementAt = $this->resolveMovementAt($locked, $postedAt);
+            $linesCount = $this->applyPostedLines($locked, $actor, $movementAt);
 
             $locked->forceFill([
                 'status' => DocumentStatus::POSTED->value,
@@ -510,7 +535,7 @@ class GoodsReceiptService
     /**
      * @param  array<int, array<string, mixed>>  $lines
      */
-    private function buildLineSignature(array $lines): string
+    private function buildLineSignature(array $lines, bool $includeBatchNumber = true): string
     {
         $normalized = array_map(
             fn (array $l): string => implode('|', [
@@ -518,7 +543,7 @@ class GoodsReceiptService
                 $l['input_unit_id'],
                 $l['input_qty'],
                 $l['expiry_date'],
-                $l['batch_number'],
+                $includeBatchNumber ? $l['batch_number'] : '',
             ]),
             $lines
         );
@@ -606,6 +631,16 @@ class GoodsReceiptService
         }
 
         return $prepared;
+    }
+
+    private function resolveMovementAt(GoodsReceipt $receipt, CarbonInterface $referenceTime): Carbon
+    {
+        if ($receipt->receipt_date) {
+            return Carbon::parse($receipt->receipt_date->toDateString())
+                ->setTime($referenceTime->hour, $referenceTime->minute, $referenceTime->second);
+        }
+
+        return Carbon::instance($referenceTime);
     }
 
     private function nullableTrim(mixed $value): ?string

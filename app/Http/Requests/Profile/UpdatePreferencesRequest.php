@@ -20,6 +20,7 @@ class UpdatePreferencesRequest extends FormRequest
         return [
             'theme' => ['sometimes', 'string', Rule::in(['light', 'dark'])],
             'sidebar_collapsed' => ['sometimes', 'boolean'],
+            'kpi_period' => ['sometimes', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
         ];
     }
 }

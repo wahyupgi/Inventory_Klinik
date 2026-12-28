@@ -140,7 +140,7 @@ class GoodsIssueService
             $locked->items()->createMany($preparedLines);
 
             if ($isPosted) {
-                $this->applyPostedLines($locked, $actor, now());
+                $this->applyPostedLines($locked, $actor, $this->resolveMovementAt($locked, now()));
             }
 
             $this->auditLogger->log(
@@ -267,7 +267,8 @@ class GoodsIssueService
             $this->assertIssueTypePermission($locked->issue_type, $actor);
 
             $postedAt = now();
-            $finalizedLinesCount = $this->applyPostedLines($locked, $actor, $postedAt);
+            $movementAt = $this->resolveMovementAt($locked, $postedAt);
+            $finalizedLinesCount = $this->applyPostedLines($locked, $actor, $movementAt);
 
             $locked->forceFill([
                 'status' => DocumentStatus::POSTED->value,
@@ -566,6 +567,16 @@ class GoodsIssueService
                 'issue_type' => 'Anda tidak memiliki izin untuk melakukan pemusnahan barang kedaluwarsa.',
             ]);
         }
+    }
+
+    private function resolveMovementAt(GoodsIssue $issue, CarbonInterface $referenceTime): Carbon
+    {
+        if ($issue->issue_date) {
+            return Carbon::parse($issue->issue_date->toDateString())
+                ->setTime($referenceTime->hour, $referenceTime->minute, $referenceTime->second);
+        }
+
+        return Carbon::instance($referenceTime);
     }
 
     private function nullableTrim(mixed $value): ?string

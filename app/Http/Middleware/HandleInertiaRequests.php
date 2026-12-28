@@ -46,10 +46,14 @@ class HandleInertiaRequests extends Middleware
                     'phone' => $user->phone,
                     'job_title' => $user->job_title,
                     'is_active' => $user->is_active,
-                    'preferences' => $user->preferences ?? [
-                        'theme' => 'light',
-                        'sidebar_collapsed' => false,
-                    ],
+                    'preferences' => array_merge(
+                        [
+                            'theme' => 'light',
+                            'sidebar_collapsed' => false,
+                            'kpi_period' => today()->format('Y-m'),
+                        ],
+                        $user->preferences ?? [],
+                    ),
                     'last_login_at' => $user->last_login_at?->toIso8601String(),
                 ] : null,
                 'roles' => $authz['roles'],

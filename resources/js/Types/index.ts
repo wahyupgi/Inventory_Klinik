@@ -1,6 +1,7 @@
 export interface UserPreferences {
     theme?: 'light' | 'dark';
     sidebar_collapsed?: boolean;
+    kpi_period?: string;
 }
 
 export interface AuthUser {
@@ -63,6 +64,11 @@ export interface DashboardMetrics {
     p3k_needs_attention: number;
     visits_today: number;
     visits_this_month: number;
+    visits_in_period: number;
+    visits_with_medicine_in_period: number;
+    stock_in_in_period: number;
+    stock_out_in_period: number;
+    p3k_inspections_in_period: number;
 }
 
 export interface PatientVisitItemRecord {

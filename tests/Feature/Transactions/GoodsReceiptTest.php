@@ -326,4 +326,141 @@ class GoodsReceiptTest extends TestCase
         $batch = ItemBatch::query()->where('batch_number', 'BATCH-REV-1')->firstOrFail();
         $this->assertSame('0.0000', number_format((float) $batch->qty_remaining, 4, '.', ''));
     }
+
+    public function test_backdated_goods_receipt_records_stock_movement_on_receipt_date(): void
+    {
+        $receiptService = app(GoodsReceiptService::class);
+        $initialDate = '2026-11-15';
+        $updatedDate = '2026-11-20';
+        $expiryDate = today()->addMonths(6)->toDateString();
+
+        $receipt = $receiptService->createDraft([
+            'supplier_id' => $this->supplier->id,
+            'receipt_date' => $initialDate,
+            'items' => [
+                [
+                    'item_id' => $this->medicine->id,
+                    'input_unit_id' => $this->tab->id,
+                    'input_qty' => 25,
+                    'batch_number' => 'BATCH-BACKDATE-1',
+                    'expiry_date' => $expiryDate,
+                ],
+            ],
+        ], null, $this->nurse);
+        $receiptService->post($receipt, $this->nurse);
+
+        $movement = StockMovement::query()
+            ->where('reference_type', 'goods_receipt')
+            ->where('reference_id', $receipt->id)
+            ->where('movement_type', MovementType::RECEIPT->value)
+            ->orderByDesc('id')
+            ->firstOrFail();
+
+        $this->assertSame($initialDate, $movement->moved_at?->toDateString());
+
+        $receiptService->updateDraft($receipt->fresh(), [
+            'supplier_id' => $this->supplier->id,
+            'receipt_date' => $updatedDate,
+            'items' => [
+                [
+                    'item_id' => $this->medicine->id,
+                    'input_unit_id' => $this->tab->id,
+                    'input_qty' => 30,
+                    'batch_number' => 'BATCH-BACKDATE-1',
+                    'expiry_date' => $expiryDate,
+                ],
+            ],
+        ], null, $this->nurse);
+
+        $latestMovement = StockMovement::query()
+            ->where('reference_type', 'goods_receipt')
+            ->where('reference_id', $receipt->id)
+            ->where('movement_type', MovementType::RECEIPT->value)
+            ->orderByDesc('id')
+            ->firstOrFail();
+
+        $this->assertSame($updatedDate, $latestMovement->moved_at?->toDateString());
+    }
+
+    public function test_editing_only_receipt_date_on_posted_receipt_syncs_movement_date_even_when_partially_consumed(): void
+    {
+        $receiptService = app(GoodsReceiptService::class);
+        $issueService = app(GoodsIssueService::class);
+        $expiryDate = today()->addMonths(6)->toDateString();
+        $newReceiptDate = '2026-10-01';
+
+        $receipt = $receiptService->createDraft([
+            'source_name' => 'Gudang Umum',
+            'receipt_date' => today()->toDateString(),
+            'items' => [
+                [
+                    'item_id' => $this->medicine->id,
+                    'input_unit_id' => $this->tab->id,
+                    'input_qty' => 25,
+                    'expiry_date' => $expiryDate,
+                ],
+            ],
+        ], null, $this->nurse);
+        $receipt = $receiptService->post($receipt, $this->nurse);
+
+        $originalMovement = StockMovement::query()
+            ->where('reference_type', 'goods_receipt')
+            ->where('reference_id', $receipt->id)
+            ->where('movement_type', MovementType::RECEIPT->value)
+            ->firstOrFail();
+        $originalTime = $originalMovement->moved_at?->format('H:i:s');
+
+        // Partially consume stock so a rollback would be blocked if linesChanged were falsely true.
+        $issue = $issueService->createDraft([
+            'issue_date' => today()->toDateString(),
+            'issue_type' => IssueType::CLINIC_USE->value,
+            'items' => [
+                [
+                    'item_id' => $this->medicine->id,
+                    'input_unit_id' => $this->tab->id,
+                    'input_qty' => 5,
+                ],
+            ],
+        ], $this->nurse);
+        $issueService->post($issue, $this->nurse);
+
+        // Simulate exact UI payload from GoodsReceipts/Index.vue (no batch_number field).
+        $this->actingAs($this->nurse)
+            ->put(route('transactions.goods-receipts.update', $receipt->id), [
+                'receipt_date' => $newReceiptDate,
+                'source_name' => 'Gudang Umum',
+                'notes' => null,
+                'post_now' => true,
+                'items' => [
+                    [
+                        'item_id' => $this->medicine->id,
+                        'input_unit_id' => $this->tab->id,
+                        'input_qty' => 25,
+                        'expiry_date' => $expiryDate,
+                    ],
+                ],
+            ])
+            ->assertSessionHas('success');
+
+        $this->assertSame($newReceiptDate, $receipt->fresh()->receipt_date?->toDateString());
+
+        $updatedMovement = $originalMovement->fresh();
+        $this->assertSame($newReceiptDate, $updatedMovement->moved_at?->toDateString());
+        $this->assertSame($originalTime, $updatedMovement->moved_at?->format('H:i:s'));
+
+        $batch = ItemBatch::query()->whereKey($receipt->items()->firstOrFail()->batch_id)->firstOrFail();
+        $this->assertSame($newReceiptDate, $batch->received_date?->toDateString());
+        $this->assertSame('20.0000', number_format((float) $batch->qty_remaining, 4, '.', ''));
+
+        $this->actingAs($this->nurse)
+            ->get('/dashboard?range=month&year=2026&month=10')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Dashboard/Index')
+                ->where('range', 'month')
+                ->where('year', 2026)
+                ->where('month', 10)
+                ->where('charts.stockFlow.stock_in.0', 25)
+            );
+    }
 }
