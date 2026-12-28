@@ -746,6 +746,11 @@ export interface PurgePreviewResult {
     total_rows: number;
 }
 
+export interface SessionConfig {
+    idle_timeout_minutes: number;
+    warning_seconds: number;
+}
+
 export interface SharedPageProps {
     [key: string]: unknown;
     auth: {
@@ -755,5 +760,6 @@ export interface SharedPageProps {
     };
     activeWarehouse: Warehouse | null;
     clinicSettings: ClinicSettings;
+    session?: SessionConfig;
     flash: FlashMessages;
 }

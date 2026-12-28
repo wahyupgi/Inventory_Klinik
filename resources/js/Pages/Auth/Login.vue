@@ -1,8 +1,32 @@
 <script setup lang="ts">
-import { onUnmounted, ref, watch } from 'vue';
-import { Head, useForm } from '@inertiajs/vue3';
+import { computed, onUnmounted, ref, watch } from 'vue';
+import { Head, useForm, usePage } from '@inertiajs/vue3';
 import { LockOutlined, UserOutlined } from '@ant-design/icons-vue';
 import { useAuthStage } from '@/Composables/useAuthStage';
+import type { SharedPageProps } from '@/Types';
+
+const props = defineProps<{
+    expiredMessage?: string | null;
+}>();
+
+const page = usePage<SharedPageProps>();
+
+const noticeAlert = computed<{ type: 'warning' | 'error' | 'success'; message: string } | null>(() => {
+    const flash = page.props.flash;
+    if (flash?.error) {
+        return { type: 'error', message: flash.error };
+    }
+    if (flash?.warning) {
+        return { type: 'warning', message: flash.warning };
+    }
+    if (props.expiredMessage) {
+        return { type: 'warning', message: props.expiredMessage };
+    }
+    if (flash?.success) {
+        return { type: 'success', message: flash.success };
+    }
+    return null;
+});
 
 const form = useForm({
     username: '',
@@ -76,6 +100,16 @@ function submit(): void {
                 Gunakan username dan password akun perawat klinik untuk masuk.
             </p>
         </div>
+
+        <Transition name="auth-alert">
+            <a-alert
+                v-if="noticeAlert && !form.errors.username"
+                :type="noticeAlert.type"
+                show-icon
+                :message="noticeAlert.message"
+                class="mb-4"
+            />
+        </Transition>
 
         <Transition name="auth-alert">
             <a-alert

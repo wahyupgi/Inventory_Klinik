@@ -165,4 +165,116 @@ class AuthTest extends TestCase
             'user_id' => $user->id,
         ]);
     }
+
+    public function test_idle_user_is_automatically_logged_out_after_timeout(): void
+    {
+        $user = User::factory()->create([
+            'username' => 'perawatidle',
+            'password' => 'SecretPass123',
+            'is_active' => true,
+        ]);
+        $user->assignRole('perawat');
+
+        $this->post('/login', [
+            'username' => 'perawatidle',
+            'password' => 'SecretPass123',
+        ])->assertRedirect(route('dashboard'));
+
+        $this->travel(361)->minutes();
+
+        $response = $this->get('/dashboard');
+
+        $this->assertGuest();
+        $response->assertRedirect('/login')
+            ->assertSessionHas('warning');
+        $this->assertStringContainsString('6 jam', (string) session('warning'));
+
+        $this->assertDatabaseHas('audit_logs', [
+            'event' => 'auth.logout',
+            'user_id' => $user->id,
+            'reason' => 'Session idle timeout',
+        ]);
+    }
+
+    public function test_active_user_within_timeout_stays_authenticated_and_refreshes_activity(): void
+    {
+        $user = User::factory()->create([
+            'username' => 'perawataktif',
+            'password' => 'SecretPass123',
+            'is_active' => true,
+        ]);
+        $user->assignRole('perawat');
+
+        $this->post('/login', [
+            'username' => 'perawataktif',
+            'password' => 'SecretPass123',
+        ])->assertRedirect(route('dashboard'));
+
+        $this->travel(200)->minutes();
+        $this->get('/dashboard')->assertOk();
+        $this->assertAuthenticatedAs($user);
+
+        $this->travel(200)->minutes();
+        $this->get('/dashboard')->assertOk();
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_session_keep_alive_refreshes_idle_timer_and_returns_401_when_expired(): void
+    {
+        $user = User::factory()->create([
+            'username' => 'perawatping',
+            'password' => 'SecretPass123',
+            'is_active' => true,
+        ]);
+        $user->assignRole('perawat');
+
+        $this->post('/login', [
+            'username' => 'perawatping',
+            'password' => 'SecretPass123',
+        ])->assertRedirect(route('dashboard'));
+
+        $this->travel(300)->minutes();
+        $this->postJson(route('session.keep-alive'))->assertNoContent();
+
+        $this->travel(300)->minutes();
+        $this->get('/dashboard')->assertOk();
+        $this->assertAuthenticatedAs($user);
+
+        $this->travel(361)->minutes();
+        $this->postJson(route('session.keep-alive'))
+            ->assertUnauthorized()
+            ->assertJson(['expired' => true]);
+        $this->assertGuest();
+    }
+
+    public function test_logout_with_idle_reason_logs_idle_timeout_and_flashes_warning(): void
+    {
+        $user = User::factory()->create();
+        $user->assignRole('perawat');
+
+        $response = $this->actingAs($user)->post('/logout', [
+            'reason' => 'idle',
+        ]);
+
+        $this->assertGuest();
+        $response->assertRedirect('/login')
+            ->assertSessionHas('warning');
+
+        $this->assertDatabaseHas('audit_logs', [
+            'event' => 'auth.logout',
+            'user_id' => $user->id,
+            'reason' => 'Session idle timeout',
+        ]);
+    }
+
+    public function test_login_page_passes_expired_message_when_expired_query_is_present(): void
+    {
+        $response = $this->get('/login?expired=1');
+
+        $response->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Auth/Login')
+                ->where('expiredMessage', fn ($value) => is_string($value) && str_contains($value, '6 jam'))
+            );
+    }
 }

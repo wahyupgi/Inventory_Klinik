@@ -22,6 +22,10 @@ services:
         value: warning
       - key: SESSION_DRIVER
         value: database
+      - key: SESSION_LIFETIME
+        value: "360"
+      - key: SESSION_IDLE_TIMEOUT
+        value: "360"
       - key: SESSION_SECURE_COOKIE
         value: "true"
       - key: CACHE_STORE

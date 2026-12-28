@@ -5,6 +5,7 @@ import { message } from 'ant-design-vue';
 import idID from 'ant-design-vue/es/locale/id_ID';
 import dayjs, { type Dayjs } from 'dayjs';
 import {
+    ClockCircleOutlined,
     CloseOutlined,
     DownOutlined,
     LogoutOutlined,
@@ -18,6 +19,7 @@ import ClinicLogo from '@/Components/ClinicLogo.vue';
 import ClinicNavIcon, { type ClinicNavIconName } from '@/Components/ClinicNavIcon.vue';
 import GlobalSearchModal from '@/Components/GlobalSearchModal.vue';
 import { useBreakpoint } from '@/Composables/useBreakpoint';
+import { useIdleLogout } from '@/Composables/useIdleLogout';
 import { useTheme } from '@/Composables/useTheme';
 import { usePermissions } from '@/Composables/usePermissions';
 import type { SharedPageProps } from '@/Types';
@@ -49,6 +51,16 @@ const page = usePage<SharedPageProps>();
 const { isDark, antdThemeConfig, toggleTheme } = useTheme();
 const { can } = usePermissions();
 const { viewportWidth, isPhone, isMobile, isTablet, isDesktop } = useBreakpoint();
+const {
+    warningOpen: idleWarningOpen,
+    formattedRemaining: idleFormattedRemaining,
+    timeoutLabel: idleTimeoutLabel,
+    extending: idleExtending,
+    loggingOut: idleLoggingOut,
+    extendSession: handleExtendSession,
+    logoutNow: handleIdleLogoutNow,
+    broadcastManualLogout,
+} = useIdleLogout();
 
 const collapsed = ref<boolean>(Boolean(page.props.auth?.user?.preferences?.sidebar_collapsed));
 const navDrawerOpen = ref<boolean>(false);
@@ -465,6 +477,8 @@ function handleThemeChange(_checked: boolean | string | number, event?: Event): 
 }
 
 function handleLogout(): void {
+    broadcastManualLogout();
+    router.flushAll();
     router.post(route('logout'));
 }
 </script>
@@ -831,5 +845,69 @@ function handleLogout(): void {
         </a-layout>
 
         <GlobalSearchModal v-model:open="searchOpen" />
+
+        <a-modal
+            :open="idleWarningOpen"
+            :closable="false"
+            :mask-closable="false"
+            :keyboard="false"
+            :footer="null"
+            :width="420"
+            centered
+        >
+            <div class="flex flex-col items-center px-1 pt-2 pb-1 text-center">
+                <div
+                    class="mb-4 flex h-14 w-14 items-center justify-center rounded-full"
+                    :class="isDark ? 'bg-amber-500/15 text-amber-400' : 'bg-amber-50 text-amber-600'"
+                >
+                    <ClockCircleOutlined class="text-2xl" />
+                </div>
+
+                <h3
+                    class="m-0 text-lg font-bold tracking-tight"
+                    :class="isDark ? 'text-slate-100' : 'text-slate-900'"
+                >
+                    Sesi Akan Segera Berakhir
+                </h3>
+
+                <p
+                    class="mt-2 mb-0 text-sm leading-relaxed"
+                    :class="isDark ? 'text-slate-300' : 'text-slate-600'"
+                >
+                    Tidak ada aktivitas selama hampir {{ idleTimeoutLabel }}. Demi keamanan data klinik, Anda akan keluar otomatis dalam:
+                </p>
+
+                <div
+                    class="my-4 inline-flex min-w-[120px] items-center justify-center rounded-xl border px-5 py-2.5 font-mono text-2xl font-bold tracking-wider tabular-nums"
+                    :class="
+                        isDark
+                            ? 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                            : 'border-amber-200 bg-amber-50/80 text-amber-700'
+                    "
+                >
+                    {{ idleFormattedRemaining }}
+                </div>
+
+                <div class="flex w-full items-center justify-center gap-2.5 pt-1">
+                    <a-button
+                        block
+                        :disabled="idleExtending || idleLoggingOut"
+                        :loading="idleLoggingOut"
+                        @click="handleIdleLogoutNow"
+                    >
+                        Keluar Sekarang
+                    </a-button>
+                    <a-button
+                        type="primary"
+                        block
+                        :loading="idleExtending"
+                        :disabled="idleLoggingOut"
+                        @click="handleExtendSession"
+                    >
+                        Lanjutkan Sesi
+                    </a-button>
+                </div>
+            </div>
+        </a-modal>
     </a-config-provider>
 </template>

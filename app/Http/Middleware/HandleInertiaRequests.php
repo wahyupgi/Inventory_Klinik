@@ -80,6 +80,10 @@ class HandleInertiaRequests extends Middleware
                     'expiry_notice_days' => (int) ($settings['expiry_notice_days'] ?? 90),
                 ];
             },
+            'session' => [
+                'idle_timeout_minutes' => max(1, (int) config('session.idle_timeout', 360)),
+                'warning_seconds' => max(10, (int) config('session.idle_warning_seconds', 120)),
+            ],
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
