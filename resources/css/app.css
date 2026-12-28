@@ -41,7 +41,172 @@ html.dark body {
 /* Crisp, instant sidebar tab transitions */
 .ant-menu-item,
 .ant-menu-submenu-title {
-    transition-duration: 0.06s !important;
+    transition-duration: 0.14s !important;
+}
+
+/* Bespoke duotone navigation icons (bare, no wrapper boxes) */
+.clinic-nav-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    line-height: 0;
+    color: currentColor;
+    vertical-align: middle;
+}
+
+.clinic-nav-icon svg {
+    display: block;
+    width: 1em;
+    height: 1em;
+}
+
+.clinic-nav-icon--md svg {
+    width: 19px;
+    height: 19px;
+}
+
+.clinic-nav-icon--sm svg {
+    width: 16px;
+    height: 16px;
+}
+
+.clinic-nav-icon--xs svg {
+    width: 13px;
+    height: 13px;
+}
+
+/* Clean, understated sidebar menu refinements */
+.clinic-sidebar-menu {
+    padding-inline: 10px;
+}
+
+.clinic-sidebar-menu .ant-menu-item,
+.clinic-sidebar-menu .ant-menu-submenu-title {
+    display: flex;
+    align-items: center;
+    height: 40px;
+    line-height: 40px;
+    margin-block: 3px;
+    margin-inline: 0;
+    width: 100%;
+    padding-inline: 12px !important;
+    border-radius: 10px;
+    color: #334155;
+    transition: background-color 0.14s ease, color 0.14s ease !important;
+}
+
+.clinic-sidebar-menu .ant-menu-item .clinic-nav-icon,
+.clinic-sidebar-menu .ant-menu-submenu-title .clinic-nav-icon {
+    color: #64748b;
+    transition: color 0.14s ease;
+}
+
+html.dark .clinic-sidebar-menu .ant-menu-item,
+html.dark .clinic-sidebar-menu .ant-menu-submenu-title {
+    color: #cbd5e1;
+}
+
+html.dark .clinic-sidebar-menu .ant-menu-item .clinic-nav-icon,
+html.dark .clinic-sidebar-menu .ant-menu-submenu-title .clinic-nav-icon {
+    color: #94a3b8;
+}
+
+.clinic-sidebar-menu .ant-menu-sub.ant-menu-inline {
+    background: transparent !important;
+}
+
+.clinic-sidebar-menu .ant-menu-sub.ant-menu-inline .ant-menu-item {
+    height: 36px;
+    line-height: 36px;
+    margin-block: 2px;
+    padding-left: 38px !important;
+    padding-right: 12px !important;
+    border-radius: 8px;
+}
+
+.clinic-sidebar-menu .ant-menu-item-icon + .ant-menu-title-content,
+.clinic-sidebar-menu .ant-menu-submenu-title .ant-menu-item-icon + .ant-menu-title-content {
+    margin-inline-start: 11px !important;
+}
+
+.clinic-sidebar-menu .ant-menu-item:hover:not(.ant-menu-item-selected),
+.clinic-sidebar-menu .ant-menu-submenu-title:hover {
+    background-color: #f1f5f9 !important;
+    color: #0f172a !important;
+}
+
+.clinic-sidebar-menu .ant-menu-item:hover:not(.ant-menu-item-selected) .clinic-nav-icon,
+.clinic-sidebar-menu .ant-menu-submenu-title:hover .clinic-nav-icon {
+    color: #1e293b;
+}
+
+html.dark .clinic-sidebar-menu .ant-menu-item:hover:not(.ant-menu-item-selected),
+html.dark .clinic-sidebar-menu .ant-menu-submenu-title:hover {
+    background-color: rgba(30, 41, 59, 0.72) !important;
+    color: #f8fafc !important;
+}
+
+html.dark .clinic-sidebar-menu .ant-menu-item:hover:not(.ant-menu-item-selected) .clinic-nav-icon,
+html.dark .clinic-sidebar-menu .ant-menu-submenu-title:hover .clinic-nav-icon {
+    color: #f1f5f9;
+}
+
+.clinic-sidebar-menu .ant-menu-item-selected {
+    background-color: #eff6ff !important;
+    color: #1d4ed8 !important;
+}
+
+.clinic-sidebar-menu .ant-menu-item-selected .clinic-nav-icon {
+    color: #1d4ed8 !important;
+}
+
+html.dark .clinic-sidebar-menu .ant-menu-item-selected {
+    background-color: rgba(37, 99, 235, 0.18) !important;
+    color: #f0f9ff !important;
+}
+
+html.dark .clinic-sidebar-menu .ant-menu-item-selected .clinic-nav-icon {
+    color: #60a5fa !important;
+}
+
+.clinic-sidebar-menu .ant-menu-submenu-selected > .ant-menu-submenu-title {
+    color: #1e3a8a !important;
+}
+
+.clinic-sidebar-menu .ant-menu-submenu-selected > .ant-menu-submenu-title .clinic-nav-icon {
+    color: #1d4ed8 !important;
+}
+
+html.dark .clinic-sidebar-menu .ant-menu-submenu-selected > .ant-menu-submenu-title {
+    color: #e0f2fe !important;
+}
+
+html.dark .clinic-sidebar-menu .ant-menu-submenu-selected > .ant-menu-submenu-title .clinic-nav-icon {
+    color: #60a5fa !important;
+}
+
+/* Collapsed sidebar icon centering */
+.clinic-sidebar-menu.ant-menu-inline-collapsed {
+    padding-inline: 12px;
+}
+
+.clinic-sidebar-menu.ant-menu-inline-collapsed > .ant-menu-item,
+.clinic-sidebar-menu.ant-menu-inline-collapsed > .ant-menu-submenu > .ant-menu-submenu-title {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    padding-inline: 0 !important;
+}
+
+.clinic-sidebar-menu.ant-menu-inline-collapsed > .ant-menu-item .ant-menu-title-content,
+.clinic-sidebar-menu.ant-menu-inline-collapsed > .ant-menu-submenu > .ant-menu-submenu-title .ant-menu-title-content {
+    display: none;
+}
+
+.clinic-sidebar-menu.ant-menu-inline-collapsed > .ant-menu-item .ant-menu-item-icon,
+.clinic-sidebar-menu.ant-menu-inline-collapsed > .ant-menu-submenu > .ant-menu-submenu-title .ant-menu-item-icon {
+    margin: 0 !important;
 }
 
 :root {

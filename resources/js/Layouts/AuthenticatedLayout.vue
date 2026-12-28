@@ -1,29 +1,21 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch, type Component } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import { message } from 'ant-design-vue';
 import idID from 'ant-design-vue/es/locale/id_ID';
 import dayjs, { type Dayjs } from 'dayjs';
 import {
-    ArrowDownOutlined,
-    ArrowUpOutlined,
-    BulbOutlined,
     CloseOutlined,
-    DashboardOutlined,
-    DatabaseOutlined,
     DownOutlined,
-    HeartOutlined,
-    InboxOutlined,
     LogoutOutlined,
-    MedicineBoxOutlined,
     MenuFoldOutlined,
     MenuOutlined,
     MenuUnfoldOutlined,
-    SafetyCertificateOutlined,
     SearchOutlined,
-    SettingOutlined,
     UserOutlined,
 } from '@ant-design/icons-vue';
+import ClinicLogo from '@/Components/ClinicLogo.vue';
+import ClinicNavIcon, { type ClinicNavIconName } from '@/Components/ClinicNavIcon.vue';
 import GlobalSearchModal from '@/Components/GlobalSearchModal.vue';
 import { useBreakpoint } from '@/Composables/useBreakpoint';
 import { useTheme } from '@/Composables/useTheme';
@@ -34,13 +26,13 @@ interface NavLeafItem {
     key: string;
     routeName: string;
     label: string;
-    icon: Component;
+    icon: ClinicNavIconName;
 }
 
 interface NavGroupItem {
     key: string;
     label: string;
-    icon: Component;
+    icon: ClinicNavIconName;
     children: NavLeafItem[];
 }
 
@@ -68,29 +60,31 @@ let kpiPickerCloseTimer: ReturnType<typeof setTimeout> | null = null;
 const navDrawerWidth = computed(() => Math.min(280, Math.round(viewportWidth.value * 0.85)));
 
 const navItems = computed<NavEntry[]>(() => {
-    const masterDataChildren = [
+    const masterDataChildren: Array<NavLeafItem & { allowed: boolean }> = [
         {
             key: 'stocks',
             routeName: 'inventory.stocks.index',
             label: 'Stok & Barang',
-            icon: InboxOutlined,
+            icon: 'stocks',
             allowed: can('stocks.view'),
         },
         {
             key: 'restock',
             routeName: 'transactions.goods-receipts.index',
             label: 'Ambil Stok',
-            icon: ArrowDownOutlined,
+            icon: 'restock',
             allowed: can('goods_receipts.view'),
         },
         {
             key: 'usage',
             routeName: 'transactions.goods-issues.index',
             label: 'Pemakaian Klinik',
-            icon: ArrowUpOutlined,
+            icon: 'usage',
             allowed: can('goods_issues.view'),
         },
-    ]
+    ];
+
+    const allowedMasterChildren: NavLeafItem[] = masterDataChildren
         .filter((item) => item.allowed)
         .map(({ allowed: _allowed, ...item }) => item);
 
@@ -101,7 +95,7 @@ const navItems = computed<NavEntry[]>(() => {
             key: 'dashboard',
             routeName: 'dashboard',
             label: 'Dashboard',
-            icon: DashboardOutlined,
+            icon: 'dashboard',
         });
     }
 
@@ -110,16 +104,16 @@ const navItems = computed<NavEntry[]>(() => {
             key: 'visits',
             routeName: 'patient-visits.index',
             label: 'Kunjungan Pasien',
-            icon: HeartOutlined,
+            icon: 'visits',
         });
     }
 
-    if (masterDataChildren.length > 0) {
+    if (allowedMasterChildren.length > 0) {
         items.push({
             key: MASTER_DATA_KEY,
             label: 'Master Data',
-            icon: DatabaseOutlined,
-            children: masterDataChildren,
+            icon: 'master-data',
+            children: allowedMasterChildren,
         });
     }
 
@@ -128,7 +122,7 @@ const navItems = computed<NavEntry[]>(() => {
             key: 'p3k',
             routeName: 'first-aid-kits.index',
             label: 'Kotak P3K',
-            icon: SafetyCertificateOutlined,
+            icon: 'p3k',
         });
     }
 
@@ -137,7 +131,7 @@ const navItems = computed<NavEntry[]>(() => {
             key: 'settings',
             routeName: 'settings.edit',
             label: 'Pengaturan',
-            icon: SettingOutlined,
+            icon: 'settings',
         });
     }
 
@@ -494,16 +488,12 @@ function handleLogout(): void {
                             isSiderCollapsed ? 'justify-center px-0' : '',
                         ]"
                     >
-                        <div
-                            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-lg text-white"
-                        >
-                            <MedicineBoxOutlined />
-                        </div>
-                        <div v-if="!isSiderCollapsed" class="min-w-0">
-                            <div class="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                                Stok Klinik
+                        <ClinicLogo size="md" />
+                        <div v-if="!isSiderCollapsed" class="min-w-0 leading-tight">
+                            <div class="truncate text-[15px] font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                         Inventory Klinik
                             </div>
-                            <div class="truncate text-xs text-slate-500 dark:text-slate-400">
+                            <div class="mt-0.5 truncate text-[11px] font-semibold tracking-wide text-slate-500 dark:text-slate-400">
                                 {{ clinicName }}
                             </div>
                         </div>
@@ -515,12 +505,12 @@ function handleLogout(): void {
                             :selected-keys="selectedKeys"
                             mode="inline"
                             :theme="isDark ? 'dark' : 'light'"
-                            class="border-r-0!"
+                            class="clinic-sidebar-menu border-r-0!"
                             style="background: transparent"
                         >
                             <template v-for="item in navItems" :key="item.key">
                                 <a-sub-menu v-if="isNavGroup(item)" :key="item.key">
-                                    <template #icon><component :is="item.icon" /></template>
+                                    <template #icon><ClinicNavIcon :name="item.icon" /></template>
                                     <template #title>{{ item.label }}</template>
                                     <a-menu-item
                                         v-for="child in item.children"
@@ -529,7 +519,7 @@ function handleLogout(): void {
                                         @mouseleave="cancelScheduledPrefetch"
                                         @click="navigate(child.routeName)"
                                     >
-                                        <template #icon><component :is="child.icon" /></template>
+                                        <template #icon><ClinicNavIcon :name="child.icon" size="sm" /></template>
                                         <span>{{ child.label }}</span>
                                     </a-menu-item>
                                 </a-sub-menu>
@@ -540,7 +530,7 @@ function handleLogout(): void {
                                     @mouseleave="cancelScheduledPrefetch"
                                     @click="navigate(item.routeName)"
                                 >
-                                    <template #icon><component :is="item.icon" /></template>
+                                    <template #icon><ClinicNavIcon :name="item.icon" /></template>
                                     <span>{{ item.label }}</span>
                                 </a-menu-item>
                             </template>
@@ -564,16 +554,12 @@ function handleLogout(): void {
                         :class="isDark ? 'border-slate-800' : 'border-slate-200'"
                     >
                         <div class="flex min-w-0 items-center gap-3">
-                            <div
-                                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-lg text-white"
-                            >
-                                <MedicineBoxOutlined />
-                            </div>
-                            <div class="min-w-0">
-                                <div class="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                                    Stok Klinik
+                            <ClinicLogo size="md" />
+                            <div class="min-w-0 leading-tight">
+                                <div class="truncate text-[15px] font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                                Inventory Klinik
                                 </div>
-                                <div class="truncate text-xs text-slate-500 dark:text-slate-400">
+                                <div class="mt-0.5 truncate text-[11px] font-semibold tracking-wide text-slate-500 dark:text-slate-400">
                                     {{ clinicName }}
                                 </div>
                             </div>
@@ -595,19 +581,19 @@ function handleLogout(): void {
                             :selected-keys="selectedKeys"
                             mode="inline"
                             :theme="isDark ? 'dark' : 'light'"
-                            class="border-r-0!"
+                            class="clinic-sidebar-menu border-r-0!"
                             style="background: transparent"
                         >
                             <template v-for="item in navItems" :key="item.key">
                                 <a-sub-menu v-if="isNavGroup(item)" :key="item.key">
-                                    <template #icon><component :is="item.icon" /></template>
+                                    <template #icon><ClinicNavIcon :name="item.icon" /></template>
                                     <template #title>{{ item.label }}</template>
                                     <a-menu-item
                                         v-for="child in item.children"
                                         :key="child.key"
                                         @click="navigate(child.routeName)"
                                     >
-                                        <template #icon><component :is="child.icon" /></template>
+                                        <template #icon><ClinicNavIcon :name="child.icon" size="sm" /></template>
                                         <span>{{ child.label }}</span>
                                     </a-menu-item>
                                 </a-sub-menu>
@@ -616,7 +602,7 @@ function handleLogout(): void {
                                     :key="item.key"
                                     @click="navigate(item.routeName)"
                                 >
-                                    <template #icon><component :is="item.icon" /></template>
+                                    <template #icon><ClinicNavIcon :name="item.icon" /></template>
                                     <span>{{ item.label }}</span>
                                 </a-menu-item>
                             </template>
@@ -719,8 +705,8 @@ function handleLogout(): void {
                     <div class="flex shrink-0 items-center gap-1.5 sm:gap-3">
                         <a-tooltip :title="isDark ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Gelap'">
                             <a-switch :checked="isDark" :size="isPhone ? 'small' : 'default'" @change="toggleTheme">
-                                <template #checkedChildren><BulbOutlined /></template>
-                                <template #unCheckedChildren><BulbOutlined /></template>
+                                <template #checkedChildren><ClinicNavIcon name="moon" size="xs" /></template>
+                                <template #unCheckedChildren><ClinicNavIcon name="sun" size="xs" /></template>
                             </a-switch>
                         </a-tooltip>
 

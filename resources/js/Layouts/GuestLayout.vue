@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useTheme } from '@/Composables/useTheme';
-import { BulbOutlined, MedicineBoxOutlined } from '@ant-design/icons-vue';
+import ClinicLogo from '@/Components/ClinicLogo.vue';
+import ClinicNavIcon from '@/Components/ClinicNavIcon.vue';
 
 const { isDark, antdThemeConfig, toggleTheme } = useTheme();
 </script>
@@ -15,7 +16,7 @@ const { isDark, antdThemeConfig, toggleTheme } = useTheme();
                 <a-tooltip :title="isDark ? 'Mode Terang' : 'Mode Gelap'">
                     <a-button shape="circle" @click="toggleTheme">
                         <template #icon>
-                            <BulbOutlined />
+                            <ClinicNavIcon :name="isDark ? 'sun' : 'moon'" size="sm" />
                         </template>
                     </a-button>
                 </a-tooltip>
@@ -23,11 +24,7 @@ const { isDark, antdThemeConfig, toggleTheme } = useTheme();
 
             <div class="w-full max-w-[420px] sm:max-w-md">
                 <div class="mb-6 flex flex-col items-center text-center">
-                    <div
-                        class="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-600 text-2xl text-white shadow-sm"
-                    >
-                        <MedicineBoxOutlined />
-                    </div>
+                    <ClinicLogo size="lg" class="mb-3.5" />
                     <h1 class="m-0 text-lg font-semibold tracking-tight text-slate-900 sm:text-xl dark:text-slate-100">
                         Clinic Inventory System
                     </h1>

@@ -1,14 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
-import {
-    ArrowDownOutlined,
-    ArrowUpOutlined,
-    HeartOutlined,
-    InboxOutlined,
-    SafetyCertificateOutlined,
-    SearchOutlined,
-} from '@ant-design/icons-vue';
+import { SearchOutlined } from '@ant-design/icons-vue';
+import ClinicNavIcon from '@/Components/ClinicNavIcon.vue';
 import { useBreakpoint } from '@/Composables/useBreakpoint';
 import type { GlobalSearchResults } from '@/Types';
 
@@ -150,7 +144,7 @@ function goTo(url: string): void {
                         class="flex w-full cursor-pointer items-center gap-3 rounded-lg border-0 bg-transparent px-3 py-2 text-left transition hover:bg-slate-100 dark:hover:bg-slate-800"
                         @click="goTo(visit.url)"
                     >
-                        <HeartOutlined class="text-rose-500" />
+                        <ClinicNavIcon name="visits" size="md" class="text-rose-500" />
                         <div class="min-w-0 flex-1">
                             <div class="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
                                 {{ visit.name }}
@@ -173,7 +167,7 @@ function goTo(url: string): void {
                         class="flex w-full cursor-pointer items-center gap-3 rounded-lg border-0 bg-transparent px-3 py-2 text-left transition hover:bg-slate-100 dark:hover:bg-slate-800"
                         @click="goTo(item.url)"
                     >
-                        <InboxOutlined class="text-blue-600" />
+                        <ClinicNavIcon name="stocks" size="md" class="text-sky-600" />
                         <div class="min-w-0 flex-1">
                             <div class="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
                                 {{ item.name }}
@@ -196,7 +190,7 @@ function goTo(url: string): void {
                         class="flex w-full cursor-pointer items-center gap-3 rounded-lg border-0 bg-transparent px-3 py-2 text-left transition hover:bg-slate-100 dark:hover:bg-slate-800"
                         @click="goTo(kit.url)"
                     >
-                        <SafetyCertificateOutlined class="text-emerald-600" />
+                        <ClinicNavIcon name="p3k" size="md" class="text-teal-600" />
                         <div class="min-w-0 flex-1">
                             <div class="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
                                 {{ kit.name }}
@@ -219,7 +213,7 @@ function goTo(url: string): void {
                         class="flex w-full cursor-pointer items-center gap-3 rounded-lg border-0 bg-transparent px-3 py-2 text-left transition hover:bg-slate-100 dark:hover:bg-slate-800"
                         @click="goTo(r.url)"
                     >
-                        <ArrowDownOutlined class="text-emerald-600" />
+                        <ClinicNavIcon name="restock" size="md" class="text-emerald-600" />
                         <div class="min-w-0 flex-1">
                             <div class="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
                                 {{ r.name }}
@@ -242,7 +236,7 @@ function goTo(url: string): void {
                         class="flex w-full cursor-pointer items-center gap-3 rounded-lg border-0 bg-transparent px-3 py-2 text-left transition hover:bg-slate-100 dark:hover:bg-slate-800"
                         @click="goTo(i.url)"
                     >
-                        <ArrowUpOutlined class="text-rose-600" />
+                        <ClinicNavIcon name="usage" size="md" class="text-amber-600" />
                         <div class="min-w-0 flex-1">
                             <div class="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
                                 {{ i.name }}
