@@ -33,6 +33,8 @@ class PatientVisitService
     {
         return DB::transaction(function () use ($data, $actor): PatientVisit {
             $visitDate = Carbon::parse((string) $data['visit_date']);
+            $checkInTime = $this->normalizeTime($data['check_in_time'] ?? null);
+            $checkOutTime = $this->normalizeTime($data['check_out_time'] ?? null);
             $visitNumber = $this->numberGenerator->next('prefix_patient_visit', 'KUN', $visitDate);
 
             $employeeName = trim((string) $data['employee_name']);
@@ -58,6 +60,8 @@ class PatientVisitService
             $visit = PatientVisit::query()->create([
                 'visit_number' => $visitNumber,
                 'visit_date' => $visitDate->toDateString(),
+                'check_in_time' => $checkInTime,
+                'check_out_time' => $checkOutTime,
                 'employee_name' => $employeeName,
                 'employee_id_number' => $this->nullableTrim($data['employee_id_number'] ?? null),
                 'department' => $department,
@@ -84,6 +88,8 @@ class PatientVisitService
                 auditable: $visit,
                 newValues: [
                     'visit_number' => $visit->visit_number,
+                    'check_in_time' => $visit->check_in_time,
+                    'check_out_time' => $visit->check_out_time,
                     'employee_name' => $visit->employee_name,
                     'department' => $visit->department,
                     'items_count' => count($items),
@@ -102,9 +108,11 @@ class PatientVisitService
     {
         return DB::transaction(function () use ($visit, $data, $actor): PatientVisit {
             $locked = PatientVisit::query()->whereKey($visit->id)->lockForUpdate()->firstOrFail();
-            $oldValues = $locked->only(['visit_date', 'employee_name', 'employee_id_number', 'department', 'complaint', 'treatment_notes']);
+            $oldValues = $locked->only(['visit_date', 'check_in_time', 'check_out_time', 'employee_name', 'employee_id_number', 'department', 'complaint', 'treatment_notes']);
 
             $visitDate = Carbon::parse((string) $data['visit_date']);
+            $checkInTime = $this->normalizeTime($data['check_in_time'] ?? null);
+            $checkOutTime = $this->normalizeTime($data['check_out_time'] ?? null);
             $employeeName = trim((string) $data['employee_name']);
             $department = $this->nullableTrim($data['department'] ?? null);
             $complaint = trim((string) $data['complaint']);
@@ -151,6 +159,8 @@ class PatientVisitService
 
             $locked->forceFill([
                 'visit_date' => $visitDate->toDateString(),
+                'check_in_time' => $checkInTime,
+                'check_out_time' => $checkOutTime,
                 'employee_name' => $employeeName,
                 'employee_id_number' => $this->nullableTrim($data['employee_id_number'] ?? null),
                 'department' => $department,
@@ -177,9 +187,32 @@ class PatientVisitService
                 auditable: $locked,
                 oldValues: $oldValues,
                 newValues: array_merge(
-                    $locked->only(['visit_date', 'employee_name', 'employee_id_number', 'department', 'complaint', 'treatment_notes']),
+                    $locked->only(['visit_date', 'check_in_time', 'check_out_time', 'employee_name', 'employee_id_number', 'department', 'complaint', 'treatment_notes']),
                     ['items_count' => count($items)]
                 ),
+                actor: $actor,
+            );
+
+            return $locked->load(['items.item.baseUnit', 'items.inputUnit', 'goodsIssue', 'handler:id,name']);
+        });
+    }
+
+    public function recordCheckOut(PatientVisit $visit, ?string $checkOutTime, User $actor): PatientVisit
+    {
+        return DB::transaction(function () use ($visit, $checkOutTime, $actor): PatientVisit {
+            $locked = PatientVisit::query()->whereKey($visit->id)->lockForUpdate()->firstOrFail();
+            $oldValues = $locked->only(['check_out_time']);
+            $resolvedTime = $this->normalizeTime($checkOutTime) ?? now()->format('H:i');
+
+            $locked->forceFill([
+                'check_out_time' => $resolvedTime,
+            ])->save();
+
+            $this->auditLogger->log(
+                event: 'patient_visit.checked_out',
+                auditable: $locked,
+                oldValues: $oldValues,
+                newValues: ['check_out_time' => $resolvedTime],
                 actor: $actor,
             );
 
@@ -295,6 +328,13 @@ class PatientVisitService
             $rawItems,
             fn (array $line): bool => ! empty($line['item_id']) && isset($line['qty']) && (float) $line['qty'] > 0
         ));
+    }
+
+    private function normalizeTime(mixed $value): ?string
+    {
+        $trimmed = $this->nullableTrim($value);
+
+        return $trimmed === null ? null : substr($trimmed, 0, 5);
     }
 
     private function nullableTrim(mixed $value): ?string

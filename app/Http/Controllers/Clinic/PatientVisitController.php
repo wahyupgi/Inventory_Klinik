@@ -79,6 +79,8 @@ class PatientVisitController extends Controller
                 'id' => $v->id,
                 'visit_number' => $v->visit_number,
                 'visit_date' => $v->visit_date?->toDateString(),
+                'check_in_time' => $v->check_in_time,
+                'check_out_time' => $v->check_out_time,
                 'employee_name' => $v->employee_name,
                 'employee_id_number' => $v->employee_id_number,
                 'department' => $v->department,
@@ -242,6 +244,31 @@ class PatientVisitController extends Controller
         }
 
         return back()->with('success', "Data kunjungan {$updated->employee_name} ({$updated->visit_number}) berhasil diperbarui.");
+    }
+
+    public function checkOut(Request $request, PatientVisit $patientVisit): RedirectResponse
+    {
+        Gate::authorize('patient_visits.manage');
+
+        $validated = $request->validate(
+            [
+                'check_out_time' => ['nullable', 'date_format:H:i'],
+            ],
+            [
+                'check_out_time.date_format' => 'Format jam keluar harus HH:MM (contoh: 09:15).',
+            ]
+        );
+
+        /** @var User $actor */
+        $actor = $request->user();
+
+        $updated = $this->patientVisitService->recordCheckOut(
+            $patientVisit,
+            $validated['check_out_time'] ?? null,
+            $actor
+        );
+
+        return back()->with('success', "Jam keluar {$updated->employee_name} dicatat pukul {$updated->check_out_time}.");
     }
 
     public function destroy(Request $request, PatientVisit $patientVisit): RedirectResponse

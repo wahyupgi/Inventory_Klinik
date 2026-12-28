@@ -82,6 +82,8 @@ export interface PatientVisitRecord {
     id: number;
     visit_number: string;
     visit_date: string | null;
+    check_in_time: string | null;
+    check_out_time: string | null;
     employee_name: string;
     employee_id_number: string | null;
     department: string | null;

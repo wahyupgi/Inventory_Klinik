@@ -5,6 +5,8 @@ import type { TableProps } from 'ant-design-vue';
 import dayjs from 'dayjs';
 import {
     CalendarOutlined,
+    CheckOutlined,
+    ClockCircleOutlined,
     DeleteOutlined,
     EditOutlined,
     EyeOutlined,
@@ -84,7 +86,19 @@ const editing = ref<PatientVisitRecord | null>(null);
 const selected = ref<PatientVisitRecord | null>(null);
 const submitting = ref(false);
 const deleting = ref(false);
+const checkingOutId = ref<number | null>(null);
 const formErrors = ref<Record<string, string>>({});
+
+watch(
+    () => props.visits.data,
+    (rows) => {
+        if (!selected.value) return;
+        const refreshed = rows.find((row) => row.id === selected.value?.id);
+        if (refreshed) {
+            selected.value = refreshed;
+        }
+    }
+);
 
 interface MedicineLineDraft {
     item_id: number | undefined;
@@ -95,6 +109,8 @@ interface MedicineLineDraft {
 
 const form = reactive({
     visit_date: dayjs().format('YYYY-MM-DD'),
+    check_in_time: '',
+    check_out_time: '',
     employee_name: '',
     employee_id_number: '',
     department: '',
@@ -106,11 +122,12 @@ const form = reactive({
 const columns = [
     { title: 'No', key: 'no', width: 56, align: 'center' as const },
     { title: 'Tanggal', dataIndex: 'visit_date', key: 'visit_date', width: 120 },
+    { title: 'Jam Masuk / Keluar', key: 'visit_time', width: 160 },
     { title: 'Karyawan', key: 'employee', width: 200 },
     { title: 'Keluhan', key: 'complaint' },
     { title: 'Obat Diberikan', key: 'medicines', width: 240 },
     { title: 'Petugas', dataIndex: 'handler_name', key: 'handler_name', width: 140 },
-    { title: 'Aksi', key: 'actions', width: 76, align: 'center' as const, fixed: 'right' as const },
+    { title: 'Aksi', key: 'actions', width: 104, align: 'center' as const, fixed: 'right' as const },
 ];
 
 function formatQty(value: number | null | undefined): string {
@@ -121,6 +138,43 @@ function formatQty(value: number | null | undefined): string {
 function formatDate(value: string | null): string {
     if (!value) return '-';
     return dayjs(value).format('DD MMM YYYY');
+}
+
+function formatDuration(checkIn: string | null | undefined, checkOut: string | null | undefined): string | null {
+    if (!checkIn || !checkOut) return null;
+    if (!/^\d{2}:\d{2}$/.test(checkIn) || !/^\d{2}:\d{2}$/.test(checkOut)) return null;
+
+    const [inH, inM] = checkIn.split(':').map(Number);
+    const [outH, outM] = checkOut.split(':').map(Number);
+    let diff = outH * 60 + outM - (inH * 60 + inM);
+    if (diff < 0) {
+        diff += 24 * 60;
+    }
+
+    if (diff === 0) return '< 1 mnt';
+    if (diff < 60) return `${diff} mnt`;
+
+    const hours = Math.floor(diff / 60);
+    const mins = diff % 60;
+    return mins === 0 ? `${hours} jam` : `${hours} jam ${mins} mnt`;
+}
+
+function setCurrentTime(field: 'check_in_time' | 'check_out_time'): void {
+    form[field] = dayjs().format('HH:mm');
+}
+
+function quickCheckOut(record: PatientVisitRecord): void {
+    checkingOutId.value = record.id;
+    router.patch(
+        route('patient-visits.check-out', record.id),
+        { check_out_time: dayjs().format('HH:mm') },
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                checkingOutId.value = null;
+            },
+        }
+    );
 }
 
 function getItemMeta(itemId: number | undefined): AvailableMedicineOption | undefined {
@@ -172,6 +226,8 @@ function openCreate(): void {
     editing.value = null;
     formErrors.value = {};
     form.visit_date = dayjs().format('YYYY-MM-DD');
+    form.check_in_time = dayjs().format('HH:mm');
+    form.check_out_time = '';
     form.employee_name = '';
     form.employee_id_number = '';
     form.department = '';
@@ -193,6 +249,8 @@ function openEditFromDetail(): void {
     editing.value = record;
     formErrors.value = {};
     form.visit_date = record.visit_date || dayjs().format('YYYY-MM-DD');
+    form.check_in_time = record.check_in_time || '';
+    form.check_out_time = record.check_out_time || '';
     form.employee_name = record.employee_name;
     form.employee_id_number = record.employee_id_number || '';
     form.department = record.department || '';
@@ -213,6 +271,8 @@ function submitForm(): void {
 
     const payload = {
         visit_date: form.visit_date,
+        check_in_time: form.check_in_time || null,
+        check_out_time: form.check_out_time || null,
         employee_name: form.employee_name,
         employee_id_number: form.employee_id_number || null,
         department: form.department || null,
@@ -400,7 +460,7 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
             :data-source="props.visits.data"
             row-key="id"
             :size="isMobile ? 'small' : 'middle'"
-            :scroll="{ x: 880 }"
+            :scroll="{ x: 1020 }"
             :pagination="{
                 current: props.visits.current_page,
                 pageSize: props.visits.per_page,
@@ -417,6 +477,28 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
                 </template>
                 <template v-else-if="column.key === 'visit_date'">
                     {{ formatDate(record.visit_date) }}
+                </template>
+                <template v-else-if="column.key === 'visit_time'">
+                    <div v-if="record.check_in_time && record.check_out_time">
+                        <div class="font-mono text-xs font-medium text-slate-800 dark:text-slate-200">
+                            {{ record.check_in_time }} – {{ record.check_out_time }}
+                        </div>
+                        <div class="text-[11px] text-slate-500 dark:text-slate-400">
+                            {{ formatDuration(record.check_in_time, record.check_out_time) }}
+                        </div>
+                    </div>
+                    <div v-else-if="record.check_in_time">
+                        <div class="font-mono text-xs font-medium text-slate-800 dark:text-slate-200">
+                            {{ record.check_in_time }} – ...
+                        </div>
+                        <a-tag color="warning" class="mt-1 m-0 text-[11px]">Di Klinik</a-tag>
+                    </div>
+                    <div v-else-if="record.check_out_time">
+                        <div class="font-mono text-xs text-slate-700 dark:text-slate-300">
+                            - – {{ record.check_out_time }}
+                        </div>
+                    </div>
+                    <span v-else class="text-xs text-slate-400">-</span>
                 </template>
                 <template v-else-if="column.key === 'employee'">
                     <div class="font-medium text-slate-900 dark:text-slate-100">{{ record.employee_name }}</div>
@@ -436,9 +518,26 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
                     <span v-else class="text-xs text-slate-400">Tanpa obat</span>
                 </template>
                 <template v-else-if="column.key === 'actions'">
-                    <ActionIconButton tone="info" title="Lihat Detail" @click="openDetail(record)">
-                        <EyeOutlined />
-                    </ActionIconButton>
+                    <div class="flex items-center justify-center gap-1.5">
+                        <a-popconfirm
+                            v-if="can('patient_visits.manage') && record.check_in_time && !record.check_out_time"
+                            title="Catat jam keluar pasien sekarang?"
+                            ok-text="Ya, Catat"
+                            cancel-text="Batal"
+                            @confirm="quickCheckOut(record)"
+                        >
+                            <ActionIconButton
+                                tone="success"
+                                title="Catat Jam Keluar Sekarang"
+                                :disabled="checkingOutId === record.id"
+                            >
+                                <CheckOutlined />
+                            </ActionIconButton>
+                        </a-popconfirm>
+                        <ActionIconButton tone="info" title="Lihat Detail" @click="openDetail(record)">
+                            <EyeOutlined />
+                        </ActionIconButton>
+                    </div>
                 </template>
             </template>
         </a-table>
@@ -458,7 +557,7 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
     >
         <a-form layout="vertical">
             <a-row :gutter="12">
-                <a-col :xs="24" :sm="9">
+                <a-col :xs="24" :sm="8">
                     <a-form-item
                         label="Tanggal"
                         required
@@ -468,17 +567,55 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
                         <a-input v-model:value="form.visit_date" type="date" />
                     </a-form-item>
                 </a-col>
-                <a-col :xs="24" :sm="15">
+                <a-col :xs="12" :sm="8">
                     <a-form-item
-                        label="Nama Karyawan"
-                        required
-                        :validate-status="formErrors.employee_name ? 'error' : ''"
-                        :help="formErrors.employee_name"
+                        label="Jam Masuk"
+                        :validate-status="formErrors.check_in_time ? 'error' : ''"
+                        :help="formErrors.check_in_time"
                     >
-                        <a-input v-model:value="form.employee_name" placeholder="Nama lengkap karyawan" />
+                        <a-input v-model:value="form.check_in_time" type="time" />
+                        <template #extra>
+                            <button
+                                type="button"
+                                class="cursor-pointer border-0 bg-transparent p-0 text-[11px] font-medium text-blue-600 hover:underline dark:text-blue-400"
+                                @click="setCurrentTime('check_in_time')"
+                            >
+                                Sekarang
+                            </button>
+                        </template>
+                    </a-form-item>
+                </a-col>
+                <a-col :xs="12" :sm="8">
+                    <a-form-item
+                        label="Jam Keluar"
+                        :validate-status="formErrors.check_out_time ? 'error' : ''"
+                        :help="formErrors.check_out_time"
+                    >
+                        <a-input v-model:value="form.check_out_time" type="time" />
+                        <template #extra>
+                            <div class="flex flex-wrap items-center justify-between gap-x-2 text-[11px] leading-snug text-slate-400">
+                                <span>Kosongkan bila masih di klinik</span>
+                                <button
+                                    type="button"
+                                    class="cursor-pointer border-0 bg-transparent p-0 text-[11px] font-medium text-blue-600 hover:underline dark:text-blue-400"
+                                    @click="setCurrentTime('check_out_time')"
+                                >
+                                    Sekarang
+                                </button>
+                            </div>
+                        </template>
                     </a-form-item>
                 </a-col>
             </a-row>
+
+            <a-form-item
+                label="Nama Karyawan"
+                required
+                :validate-status="formErrors.employee_name ? 'error' : ''"
+                :help="formErrors.employee_name"
+            >
+                <a-input v-model:value="form.employee_name" placeholder="Nama lengkap karyawan" />
+            </a-form-item>
 
             <a-row :gutter="12">
                 <a-col :xs="24" :sm="10">
@@ -640,6 +777,24 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
                     <span class="font-mono text-xs">{{ selected.visit_number }}</span>
                 </a-descriptions-item>
                 <a-descriptions-item label="Tanggal">{{ formatDate(selected.visit_date) }}</a-descriptions-item>
+                <a-descriptions-item label="Jam Masuk">
+                    <span class="font-mono text-xs">{{ selected.check_in_time || '-' }}</span>
+                </a-descriptions-item>
+                <a-descriptions-item label="Jam Keluar">
+                    <div v-if="selected.check_out_time" class="flex flex-wrap items-center gap-2">
+                        <span class="font-mono text-xs">{{ selected.check_out_time }}</span>
+                        <span
+                            v-if="selected.check_in_time"
+                            class="text-xs text-slate-500 dark:text-slate-400"
+                        >
+                            ({{ formatDuration(selected.check_in_time, selected.check_out_time) }})
+                        </span>
+                    </div>
+                    <a-tag v-else-if="selected.check_in_time" color="warning" class="m-0">
+                        Masih di Klinik
+                    </a-tag>
+                    <span v-else>-</span>
+                </a-descriptions-item>
                 <a-descriptions-item label="Nama Karyawan">{{ selected.employee_name }}</a-descriptions-item>
                 <a-descriptions-item label="NIK">{{ selected.employee_id_number || '-' }}</a-descriptions-item>
                 <a-descriptions-item label="Bagian / Departemen">{{ selected.department || '-' }}</a-descriptions-item>
@@ -701,6 +856,14 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
 
                 <div class="flex items-center gap-2">
                     <a-button @click="detailDrawerOpen = false">Tutup</a-button>
+                    <a-button
+                        v-if="can('patient_visits.manage') && selected.check_in_time && !selected.check_out_time"
+                        :loading="checkingOutId === selected.id"
+                        @click="quickCheckOut(selected)"
+                    >
+                        <template #icon><ClockCircleOutlined /></template>
+                        Catat Keluar
+                    </a-button>
                     <a-button
                         v-if="can('patient_visits.manage')"
                         type="primary"

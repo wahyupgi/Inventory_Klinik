@@ -870,6 +870,8 @@ class ClinicReportBuilder
             return [
                 $idx + 1,
                 $this->formatDate($v->visit_date),
+                $v->check_in_time ?: '-',
+                $v->check_out_time ?: '-',
                 $v->visit_number,
                 $v->employee_name,
                 $v->employee_id_number ?: '-',
@@ -896,7 +898,7 @@ class ClinicReportBuilder
                 [
                     'name' => 'Kunjungan Pasien',
                     'title' => 'Rekap Kunjungan Pasien Klinik',
-                    'columns' => ['No', 'Tanggal', 'No. Catatan', 'Nama Karyawan', 'NIK', 'Bagian', 'Keluhan', 'Obat Diberikan', 'Tindakan / Catatan', 'Petugas'],
+                    'columns' => ['No', 'Tanggal', 'Jam Masuk', 'Jam Keluar', 'No. Catatan', 'Nama Karyawan', 'NIK', 'Bagian', 'Keluhan', 'Obat Diberikan', 'Tindakan / Catatan', 'Petugas'],
                     'rows' => $rows,
                 ],
             ],

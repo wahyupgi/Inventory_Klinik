@@ -8,6 +8,7 @@ import {
     BulbOutlined,
     CloseOutlined,
     DashboardOutlined,
+    DatabaseOutlined,
     HeartOutlined,
     InboxOutlined,
     LogoutOutlined,
@@ -26,12 +27,28 @@ import { useTheme } from '@/Composables/useTheme';
 import { usePermissions } from '@/Composables/usePermissions';
 import type { SharedPageProps } from '@/Types';
 
-interface NavItem {
+interface NavLeafItem {
     key: string;
     routeName: string;
     label: string;
     icon: Component;
 }
+
+interface NavGroupItem {
+    key: string;
+    label: string;
+    icon: Component;
+    children: NavLeafItem[];
+}
+
+type NavEntry = NavLeafItem | NavGroupItem;
+
+function isNavGroup(entry: NavEntry): entry is NavGroupItem {
+    return 'children' in entry;
+}
+
+const MASTER_DATA_KEY = 'master-data';
+const MASTER_DATA_CHILD_KEYS = new Set(['stocks', 'restock', 'usage']);
 
 const page = usePage<SharedPageProps>();
 const { isDark, antdThemeConfig, toggleTheme } = useTheme();
@@ -44,22 +61,8 @@ const searchOpen = ref<boolean>(false);
 
 const navDrawerWidth = computed(() => Math.min(280, Math.round(viewportWidth.value * 0.85)));
 
-const navItems = computed<NavItem[]>(() => {
-    const items: Array<NavItem & { allowed: boolean }> = [
-        {
-            key: 'dashboard',
-            routeName: 'dashboard',
-            label: 'Dashboard',
-            icon: DashboardOutlined,
-            allowed: can('dashboard.view'),
-        },
-        {
-            key: 'visits',
-            routeName: 'patient-visits.index',
-            label: 'Kunjungan Pasien',
-            icon: HeartOutlined,
-            allowed: can('patient_visits.view'),
-        },
+const navItems = computed<NavEntry[]>(() => {
+    const masterDataChildren = [
         {
             key: 'stocks',
             routeName: 'inventory.stocks.index',
@@ -81,22 +84,58 @@ const navItems = computed<NavItem[]>(() => {
             icon: ArrowUpOutlined,
             allowed: can('goods_issues.view'),
         },
-        {
+    ]
+        .filter((item) => item.allowed)
+        .map(({ allowed: _allowed, ...item }) => item);
+
+    const items: NavEntry[] = [];
+
+    if (can('dashboard.view')) {
+        items.push({
+            key: 'dashboard',
+            routeName: 'dashboard',
+            label: 'Dashboard',
+            icon: DashboardOutlined,
+        });
+    }
+
+    if (can('patient_visits.view')) {
+        items.push({
+            key: 'visits',
+            routeName: 'patient-visits.index',
+            label: 'Kunjungan Pasien',
+            icon: HeartOutlined,
+        });
+    }
+
+    if (masterDataChildren.length > 0) {
+        items.push({
+            key: MASTER_DATA_KEY,
+            label: 'Master Data',
+            icon: DatabaseOutlined,
+            children: masterDataChildren,
+        });
+    }
+
+    if (can('first_aid_kits.view')) {
+        items.push({
             key: 'p3k',
             routeName: 'first-aid-kits.index',
             label: 'Kotak P3K',
             icon: SafetyCertificateOutlined,
-            allowed: can('first_aid_kits.view'),
-        },
-        {
+        });
+    }
+
+    if (can('settings.view')) {
+        items.push({
             key: 'settings',
             routeName: 'settings.edit',
             label: 'Pengaturan',
             icon: SettingOutlined,
-            allowed: can('settings.view'),
-        },
-    ];
-    return items.filter((item) => item.allowed);
+        });
+    }
+
+    return items;
 });
 
 watch(isDesktop, (desktop) => {
@@ -144,12 +183,40 @@ const routeBasedKey = computed<string>(
     () => resolveKeyFromComponent(page.component) ?? resolveKeyFromPath(page.url)
 );
 
+const isSiderCollapsed = computed(() => isTablet.value || collapsed.value);
+
 const selectedKeys = ref<string[]>([routeBasedKey.value]);
+const siderOpenKeys = ref<string[]>([]);
+const drawerOpenKeys = ref<string[]>([]);
 
 watch(
     [pendingKey, routeBasedKey],
     ([pending, resolved]) => {
         selectedKeys.value = [pending ?? resolved];
+    },
+    { immediate: true }
+);
+
+watch(
+    [routeBasedKey, isSiderCollapsed],
+    ([resolvedKey, siderCollapsed]) => {
+        if (siderCollapsed) {
+            siderOpenKeys.value = [];
+            return;
+        }
+        if (MASTER_DATA_CHILD_KEYS.has(resolvedKey) && !siderOpenKeys.value.includes(MASTER_DATA_KEY)) {
+            siderOpenKeys.value = [...siderOpenKeys.value, MASTER_DATA_KEY];
+        }
+    },
+    { immediate: true }
+);
+
+watch(
+    [routeBasedKey, navDrawerOpen],
+    ([resolvedKey]) => {
+        if (MASTER_DATA_CHILD_KEYS.has(resolvedKey) && !drawerOpenKeys.value.includes(MASTER_DATA_KEY)) {
+            drawerOpenKeys.value = [...drawerOpenKeys.value, MASTER_DATA_KEY];
+        }
     },
     { immediate: true }
 );
@@ -337,7 +404,7 @@ function handleLogout(): void {
             <!-- Tablet Icon Rail & Desktop Sidebar -->
             <a-layout-sider
                 v-if="!isMobile"
-                :collapsed="isTablet ? true : collapsed"
+                :collapsed="isSiderCollapsed"
                 :trigger="null"
                 collapsible
                 :width="isTablet ? 72 : 244"
@@ -351,7 +418,7 @@ function handleLogout(): void {
                         class="flex h-16 shrink-0 items-center gap-3 border-b px-4"
                         :class="[
                             isDark ? 'border-slate-800' : 'border-slate-200',
-                            isTablet || collapsed ? 'justify-center px-0' : '',
+                            isSiderCollapsed ? 'justify-center px-0' : '',
                         ]"
                     >
                         <div
@@ -359,7 +426,7 @@ function handleLogout(): void {
                         >
                             <MedicineBoxOutlined />
                         </div>
-                        <div v-if="!isTablet && !collapsed" class="min-w-0">
+                        <div v-if="!isSiderCollapsed" class="min-w-0">
                             <div class="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
                                 Stok Klinik
                             </div>
@@ -371,22 +438,39 @@ function handleLogout(): void {
 
                     <div class="flex-1 overflow-x-hidden overflow-y-auto py-3">
                         <a-menu
+                            v-model:open-keys="siderOpenKeys"
                             :selected-keys="selectedKeys"
                             mode="inline"
                             :theme="isDark ? 'dark' : 'light'"
                             class="border-r-0!"
                             style="background: transparent"
                         >
-                            <a-menu-item
-                                v-for="item in navItems"
-                                :key="item.key"
-                                @mouseenter="schedulePrefetch(item.routeName)"
-                                @mouseleave="cancelScheduledPrefetch"
-                                @click="navigate(item.routeName)"
-                            >
-                                <template #icon><component :is="item.icon" /></template>
-                                <span>{{ item.label }}</span>
-                            </a-menu-item>
+                            <template v-for="item in navItems" :key="item.key">
+                                <a-sub-menu v-if="isNavGroup(item)" :key="item.key">
+                                    <template #icon><component :is="item.icon" /></template>
+                                    <template #title>{{ item.label }}</template>
+                                    <a-menu-item
+                                        v-for="child in item.children"
+                                        :key="child.key"
+                                        @mouseenter="schedulePrefetch(child.routeName)"
+                                        @mouseleave="cancelScheduledPrefetch"
+                                        @click="navigate(child.routeName)"
+                                    >
+                                        <template #icon><component :is="child.icon" /></template>
+                                        <span>{{ child.label }}</span>
+                                    </a-menu-item>
+                                </a-sub-menu>
+                                <a-menu-item
+                                    v-else
+                                    :key="item.key"
+                                    @mouseenter="schedulePrefetch(item.routeName)"
+                                    @mouseleave="cancelScheduledPrefetch"
+                                    @click="navigate(item.routeName)"
+                                >
+                                    <template #icon><component :is="item.icon" /></template>
+                                    <span>{{ item.label }}</span>
+                                </a-menu-item>
+                            </template>
                         </a-menu>
                     </div>
                 </div>
@@ -434,20 +518,35 @@ function handleLogout(): void {
 
                     <div class="flex-1 overflow-y-auto py-2">
                         <a-menu
+                            v-model:open-keys="drawerOpenKeys"
                             :selected-keys="selectedKeys"
                             mode="inline"
                             :theme="isDark ? 'dark' : 'light'"
                             class="border-r-0!"
                             style="background: transparent"
                         >
-                            <a-menu-item
-                                v-for="item in navItems"
-                                :key="item.key"
-                                @click="navigate(item.routeName)"
-                            >
-                                <template #icon><component :is="item.icon" /></template>
-                                <span>{{ item.label }}</span>
-                            </a-menu-item>
+                            <template v-for="item in navItems" :key="item.key">
+                                <a-sub-menu v-if="isNavGroup(item)" :key="item.key">
+                                    <template #icon><component :is="item.icon" /></template>
+                                    <template #title>{{ item.label }}</template>
+                                    <a-menu-item
+                                        v-for="child in item.children"
+                                        :key="child.key"
+                                        @click="navigate(child.routeName)"
+                                    >
+                                        <template #icon><component :is="child.icon" /></template>
+                                        <span>{{ child.label }}</span>
+                                    </a-menu-item>
+                                </a-sub-menu>
+                                <a-menu-item
+                                    v-else
+                                    :key="item.key"
+                                    @click="navigate(item.routeName)"
+                                >
+                                    <template #icon><component :is="item.icon" /></template>
+                                    <span>{{ item.label }}</span>
+                                </a-menu-item>
+                            </template>
                         </a-menu>
                     </div>
 

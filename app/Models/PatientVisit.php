@@ -11,6 +11,8 @@ class PatientVisit extends Model
     protected $fillable = [
         'visit_number',
         'visit_date',
+        'check_in_time',
+        'check_out_time',
         'employee_name',
         'employee_id_number',
         'department',

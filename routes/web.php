@@ -98,6 +98,7 @@ Route::middleware(['auth', 'active'])->group(function (): void {
         Route::get('/', [PatientVisitController::class, 'index'])->name('index');
         Route::post('/', [PatientVisitController::class, 'store'])->name('store');
         Route::put('/{patientVisit}', [PatientVisitController::class, 'update'])->name('update');
+        Route::patch('/{patientVisit}/check-out', [PatientVisitController::class, 'checkOut'])->name('check-out');
         Route::delete('/{patientVisit}', [PatientVisitController::class, 'destroy'])->name('destroy');
     });
 

@@ -18,6 +18,8 @@ class UpdatePatientVisitRequest extends FormRequest
     {
         return [
             'visit_date' => ['required', 'date'],
+            'check_in_time' => ['nullable', 'date_format:H:i'],
+            'check_out_time' => ['nullable', 'date_format:H:i'],
             'employee_name' => ['required', 'string', 'max:150'],
             'employee_id_number' => ['nullable', 'string', 'max:60'],
             'department' => ['nullable', 'string', 'max:120'],
@@ -38,6 +40,8 @@ class UpdatePatientVisitRequest extends FormRequest
     {
         return [
             'visit_date.required' => 'Tanggal kunjungan wajib diisi.',
+            'check_in_time.date_format' => 'Format jam masuk harus HH:MM (contoh: 08:30).',
+            'check_out_time.date_format' => 'Format jam keluar harus HH:MM (contoh: 09:15).',
             'employee_name.required' => 'Nama karyawan wajib diisi.',
             'complaint.required' => 'Keluhan wajib diisi.',
             'items.*.item_id.required' => 'Obat/barang wajib dipilih.',
