@@ -76,6 +76,10 @@ html.dark body {
     height: 13px;
 }
 
+.ant-btn .clinic-nav-icon {
+    vertical-align: -0.18em;
+}
+
 /* Clean, understated sidebar menu refinements */
 .clinic-sidebar-menu {
     padding-inline: 10px;
@@ -212,8 +216,8 @@ html.dark .clinic-sidebar-menu .ant-menu-submenu-selected > .ant-menu-submenu-ti
 :root {
     --app-tag-default-bg: #64748b;
     --app-tag-default-color: #ffffff;
-    --app-table-header-bg: #1677ff;
-    --app-table-header-hover-bg: #0958d9;
+    --app-table-header-bg: #07609a;
+    --app-table-header-hover-bg: #054c7a;
     --app-table-header-color: #ffffff;
     --app-table-header-split: rgba(255, 255, 255, 0.25);
 }
@@ -221,8 +225,8 @@ html.dark .clinic-sidebar-menu .ant-menu-submenu-selected > .ant-menu-submenu-ti
 html.dark {
     --app-tag-default-bg: #475569;
     --app-tag-default-color: #f8fafc;
-    --app-table-header-bg: #1d4ed8;
-    --app-table-header-hover-bg: #1e40af;
+    --app-table-header-bg: #07598e;
+    --app-table-header-hover-bg: #064773;
     --app-table-header-color: #f8fafc;
     --app-table-header-split: rgba(255, 255, 255, 0.2);
 }

@@ -391,7 +391,7 @@ function isLowStock(record: ItemRecord): boolean {
                     current: props.items.current_page,
                     pageSize: props.items.per_page,
                     total: props.items.total,
-                    showSizeChanger: true,
+                    showSizeChanger: false,
                     showTotal: (total: number) => `Total ${total} barang`,
                 }"
                 @change="handleTableChange"

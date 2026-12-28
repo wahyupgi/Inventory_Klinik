@@ -23,7 +23,7 @@ class ExpiryController extends Controller
         $bucket = (string) $request->input('bucket', 'all_alerts');
         $status = (string) $request->input('status', 'all');
         $storageLocationId = $request->input('storage_location_id');
-        $perPage = min(max((int) $request->input('per_page', 15), 5), 100);
+        $perPage = min(max((int) $request->input('per_page', 10), 5), 10);
 
         $settings = SystemSetting::allCached();
         $criticalDays = (int) ($settings['expiry_critical_days'] ?? 30);

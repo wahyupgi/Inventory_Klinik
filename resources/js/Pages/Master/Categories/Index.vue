@@ -247,7 +247,7 @@ function deleteCategory(record: CategoryRecord): void {
                     current: props.categories.current_page,
                     pageSize: props.categories.per_page,
                     total: props.categories.total,
-                    showSizeChanger: true,
+                    showSizeChanger: false,
                     showTotal: (total: number) => `Total ${total} kategori`,
                 }"
                 @change="handleTableChange"

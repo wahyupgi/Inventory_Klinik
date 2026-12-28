@@ -218,7 +218,7 @@ function deleteUnit(record: UnitRecord): void {
                     current: props.units.current_page,
                     pageSize: props.units.per_page,
                     total: props.units.total,
-                    showSizeChanger: true,
+                    showSizeChanger: false,
                     showTotal: (total: number) => `Total ${total} satuan`,
                 }"
                 @change="handleTableChange"

@@ -278,7 +278,7 @@ function deleteLocation(record: StorageLocationRecord): void {
                 :columns="columns"
                 :data-source="props.locations"
                 row-key="id"
-                :pagination="false"
+                :pagination="{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }"
                 :scroll="{ x: 900 }"
             >
                 <template #bodyCell="{ column, record }">

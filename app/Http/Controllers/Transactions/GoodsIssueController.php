@@ -39,7 +39,7 @@ class GoodsIssueController extends Controller
         $status = (string) $request->input('status', 'all');
         $dateFrom = (string) $request->input('date_from', '');
         $dateTo = (string) $request->input('date_to', '');
-        $perPage = min(max((int) $request->input('per_page', 15), 5), 100);
+        $perPage = min(max((int) $request->input('per_page', 10), 5), 10);
 
         $allowedSorts = ['issue_number', 'issue_date', 'created_at'];
         $sortBy = in_array($request->input('sort_by'), $allowedSorts, true)

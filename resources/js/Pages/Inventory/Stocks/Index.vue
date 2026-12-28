@@ -57,8 +57,31 @@ const { can } = usePermissions();
 const { isPhone, isMobile, drawerWidth, modalWidth } = useBreakpoint();
 
 const activeTab = ref(props.tab || 'all');
+const lowStockPage = ref(1);
 const expiryPage = ref(1);
 const movementPage = ref(1);
+
+watch(
+    () => props.lowStockSuggestions.length,
+    (len) => {
+        const maxPage = Math.max(1, Math.ceil(len / 10));
+        if (lowStockPage.value > maxPage) lowStockPage.value = maxPage;
+    }
+);
+watch(
+    () => props.expiryAlerts.length,
+    (len) => {
+        const maxPage = Math.max(1, Math.ceil(len / 10));
+        if (expiryPage.value > maxPage) expiryPage.value = maxPage;
+    }
+);
+watch(
+    () => props.recentMovements.length,
+    (len) => {
+        const maxPage = Math.max(1, Math.ceil(len / 10));
+        if (movementPage.value > maxPage) movementPage.value = maxPage;
+    }
+);
 const filterState = reactive({
     search: props.filters.search || '',
     category_id: props.filters.category_id ?? undefined,
@@ -639,14 +662,17 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                     v-if="props.lowStockSuggestions.length > 0"
                     :columns="lowStockColumns"
                     :data-source="props.lowStockSuggestions"
-                    :pagination="false"
+                    :pagination="{ current: lowStockPage, pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }"
                     row-key="id"
                     :size="isMobile ? 'small' : 'middle'"
                     :scroll="{ x: 640 }"
+                    @change="(p: { current?: number }) => { lowStockPage = p.current || 1; }"
                 >
                     <template #bodyCell="{ column, record, index }">
                         <template v-if="column.key === 'no'">
-                            <span class="text-xs text-slate-500 dark:text-slate-400">{{ index + 1 }}</span>
+                            <span class="text-xs text-slate-500 dark:text-slate-400">
+                                {{ (lowStockPage - 1) * 10 + index + 1 }}
+                            </span>
                         </template>
                         <template v-else-if="column.key === 'total_stock'">
                             <span class="font-semibold" :class="record.total_stock <= 0 ? 'text-rose-600' : 'text-amber-600'">
@@ -696,7 +722,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                     v-if="props.expiryAlerts.length > 0"
                     :columns="expiryColumns"
                     :data-source="props.expiryAlerts"
-                    :pagination="{ current: expiryPage, pageSize: 15, showSizeChanger: false }"
+                    :pagination="{ current: expiryPage, pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }"
                     row-key="id"
                     :size="isMobile ? 'small' : 'middle'"
                     :scroll="{ x: 750 }"
@@ -705,7 +731,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                     <template #bodyCell="{ column, record, index }">
                         <template v-if="column.key === 'no'">
                             <span class="text-xs text-slate-500 dark:text-slate-400">
-                                {{ (expiryPage - 1) * 15 + index + 1 }}
+                                {{ (expiryPage - 1) * 10 + index + 1 }}
                             </span>
                         </template>
                         <template v-else-if="column.key === 'expiry_date'">
@@ -763,7 +789,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                     v-if="props.recentMovements.length > 0"
                     :columns="movementColumns"
                     :data-source="props.recentMovements"
-                    :pagination="{ current: movementPage, pageSize: 15, showSizeChanger: false }"
+                    :pagination="{ current: movementPage, pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }"
                     row-key="id"
                     :size="isMobile ? 'small' : 'middle'"
                     :scroll="{ x: 870 }"
@@ -772,7 +798,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                     <template #bodyCell="{ column, record, index }">
                         <template v-if="column.key === 'no'">
                             <span class="text-xs text-slate-500 dark:text-slate-400">
-                                {{ (movementPage - 1) * 15 + index + 1 }}
+                                {{ (movementPage - 1) * 10 + index + 1 }}
                             </span>
                         </template>
                         <template v-else-if="column.key === 'moved_at'">

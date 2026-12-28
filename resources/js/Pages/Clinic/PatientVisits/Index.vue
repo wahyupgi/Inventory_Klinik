@@ -810,7 +810,7 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
             <a-table
                 v-if="selected.items.length > 0"
                 :data-source="selected.items"
-                :pagination="false"
+                :pagination="{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }"
                 row-key="id"
                 size="small"
                 :scroll="{ x: 420 }"

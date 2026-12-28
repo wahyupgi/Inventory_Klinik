@@ -97,6 +97,32 @@ function deleteCategory(id: number): void {
 }
 
 /* ---------- Satuan ---------- */
+const categoriesPage = ref(1);
+const unitsPage = ref(1);
+const departmentsPage = ref(1);
+
+watch(
+    () => props.categories.length,
+    (len) => {
+        const maxPage = Math.max(1, Math.ceil(len / 6));
+        if (categoriesPage.value > maxPage) categoriesPage.value = maxPage;
+    }
+);
+watch(
+    () => props.units.length,
+    (len) => {
+        const maxPage = Math.max(1, Math.ceil(len / 6));
+        if (unitsPage.value > maxPage) unitsPage.value = maxPage;
+    }
+);
+watch(
+    () => props.departments.length,
+    (len) => {
+        const maxPage = Math.max(1, Math.ceil(len / 6));
+        if (departmentsPage.value > maxPage) departmentsPage.value = maxPage;
+    }
+);
+
 const unitModalOpen = ref(false);
 const unitSaving = ref(false);
 const unitErrors = ref<Record<string, string>>({});
@@ -521,7 +547,7 @@ function submitPurgeHistory(): void {
                         </div>
                         <a-table
                             :data-source="props.categories"
-                            :pagination="false"
+                            :pagination="{ current: categoriesPage, pageSize: 6, showSizeChanger: false, hideOnSinglePage: true }"
                             row-key="id"
                             size="small"
                             :scroll="{ x: 420 }"
@@ -532,10 +558,13 @@ function submitPurgeHistory(): void {
                                 { title: 'Barang', dataIndex: 'items_count', key: 'items_count', width: 70 },
                                 { title: '', key: 'actions', width: 50 },
                             ]"
+                            @change="(p: { current?: number }) => { categoriesPage = p.current || 1; }"
                         >
                             <template #bodyCell="{ column, record, index }">
                                 <template v-if="column.key === 'no'">
-                                    <span class="text-xs text-slate-500 dark:text-slate-400">{{ index + 1 }}</span>
+                                    <span class="text-xs text-slate-500 dark:text-slate-400">
+                                        {{ (categoriesPage - 1) * 6 + index + 1 }}
+                                    </span>
                                 </template>
                                 <template v-else-if="column.key === 'actions'">
                                     <a-popconfirm
@@ -565,7 +594,7 @@ function submitPurgeHistory(): void {
                         </div>
                         <a-table
                             :data-source="props.units"
-                            :pagination="false"
+                            :pagination="{ current: unitsPage, pageSize: 6, showSizeChanger: false, hideOnSinglePage: true }"
                             row-key="id"
                             size="small"
                             :scroll="{ x: 420 }"
@@ -576,10 +605,13 @@ function submitPurgeHistory(): void {
                                 { title: 'Barang', dataIndex: 'items_count', key: 'items_count', width: 70 },
                                 { title: '', key: 'actions', width: 50 },
                             ]"
+                            @change="(p: { current?: number }) => { unitsPage = p.current || 1; }"
                         >
                             <template #bodyCell="{ column, record, index }">
                                 <template v-if="column.key === 'no'">
-                                    <span class="text-xs text-slate-500 dark:text-slate-400">{{ index + 1 }}</span>
+                                    <span class="text-xs text-slate-500 dark:text-slate-400">
+                                        {{ (unitsPage - 1) * 6 + index + 1 }}
+                                    </span>
                                 </template>
                                 <template v-else-if="column.key === 'actions'">
                                     <a-popconfirm
@@ -625,7 +657,7 @@ function submitPurgeHistory(): void {
 
                     <a-table
                         :data-source="props.departments"
-                        :pagination="false"
+                        :pagination="{ current: departmentsPage, pageSize: 6, showSizeChanger: false, hideOnSinglePage: true }"
                         row-key="id"
                         size="small"
                         :scroll="{ x: 420 }"
@@ -635,10 +667,13 @@ function submitPurgeHistory(): void {
                             { title: 'Kunjungan', dataIndex: 'visits_count', key: 'visits_count', width: 95, align: 'center' as const },
                             { title: 'Aksi', key: 'actions', width: 90, align: 'center' as const },
                         ]"
+                        @change="(p: { current?: number }) => { departmentsPage = p.current || 1; }"
                     >
                         <template #bodyCell="{ column, record, index }">
                             <template v-if="column.key === 'no'">
-                                <span class="text-xs text-slate-500 dark:text-slate-400">{{ index + 1 }}</span>
+                                <span class="text-xs text-slate-500 dark:text-slate-400">
+                                    {{ (departmentsPage - 1) * 6 + index + 1 }}
+                                </span>
                             </template>
                             <template v-else-if="column.key === 'visits_count'">
                                 <a-tag :color="record.visits_count > 0 ? 'blue' : 'default'" class="m-0">
@@ -716,7 +751,7 @@ function submitPurgeHistory(): void {
                         <a-table
                             :columns="storageTableColumns"
                             :data-source="props.storageOverview.tables"
-                            :pagination="false"
+                            :pagination="{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }"
                             row-key="key"
                             :size="isMobile ? 'small' : 'middle'"
                             :scroll="{ x: 480 }"

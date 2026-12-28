@@ -19,7 +19,7 @@
             line-height: 1.35;
         }
         .header {
-            border-bottom: 2.5px solid #1e3a8a;
+            border-bottom: 2.5px solid #07609a;
             padding-bottom: 8px;
             margin-bottom: 12px;
         }
@@ -30,7 +30,7 @@
         .clinic-name {
             font-size: 10.5px;
             font-weight: bold;
-            color: #1e3a8a;
+            color: #07609a;
             text-transform: uppercase;
             letter-spacing: 0.5px;
         }
@@ -67,7 +67,7 @@
         }
         .summary-label {
             font-size: 7px;
-            color: #1e40af;
+            color: #07609a;
             text-transform: uppercase;
             letter-spacing: 0.3px;
         }
@@ -86,7 +86,7 @@
             color: #0f172a;
             margin: 0 0 6px 0;
             padding-left: 7px;
-            border-left: 3px solid #1e3a8a;
+            border-left: 3px solid #07609a;
         }
         table.data-table {
             width: 100%;
@@ -100,11 +100,11 @@
             page-break-inside: avoid;
         }
         table.data-table th {
-            background-color: #1e3a8a;
+            background-color: #07609a;
             color: #ffffff;
             font-weight: bold;
             padding: 6px 6px;
-            border: 1px solid #1e3a8a;
+            border: 1px solid #07609a;
             font-size: 7.8px;
             vertical-align: middle;
         }

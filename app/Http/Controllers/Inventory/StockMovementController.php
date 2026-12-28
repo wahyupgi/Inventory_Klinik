@@ -25,7 +25,7 @@ class StockMovementController extends Controller
         $movementType = (string) $request->input('movement_type', '');
         $dateFrom = trim((string) $request->input('date_from', ''));
         $dateTo = trim((string) $request->input('date_to', ''));
-        $perPage = min(max((int) $request->input('per_page', 20), 5), 100);
+        $perPage = min(max((int) $request->input('per_page', 10), 5), 10);
 
         $warehouse = Warehouse::defaultActive();
         $warehouseId = $warehouse?->id ?? 0;

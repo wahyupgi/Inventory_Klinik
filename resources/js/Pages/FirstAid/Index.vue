@@ -950,7 +950,7 @@ function confirmForceDeleteKit(): void {
                 <a-tab-pane key="items" tab="Isi Saat Ini">
                     <a-table
                         :data-source="detailKit.items"
-                        :pagination="false"
+                        :pagination="{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }"
                         row-key="id"
                         size="small"
                         :scroll="{ x: 420 }"

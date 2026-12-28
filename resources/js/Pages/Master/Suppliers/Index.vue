@@ -223,7 +223,7 @@ function deleteSupplier(record: SupplierRecord): void {
                     current: props.suppliers.current_page,
                     pageSize: props.suppliers.per_page,
                     total: props.suppliers.total,
-                    showSizeChanger: true,
+                    showSizeChanger: false,
                     showTotal: (total: number) => `Total ${total} supplier`,
                 }"
                 @change="handleTableChange"

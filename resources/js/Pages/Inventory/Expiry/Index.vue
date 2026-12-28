@@ -313,7 +313,7 @@ function formatDate(value: string | null): string {
                 current: props.batches.current_page,
                 pageSize: props.batches.per_page,
                 total: props.batches.total,
-                showSizeChanger: true,
+                showSizeChanger: false,
                 showTotal: (total: number) => `Total ${total} batch`,
             }"
             @change="handlePageChange"

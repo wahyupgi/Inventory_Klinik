@@ -33,7 +33,7 @@ class BatchController extends Controller
         $storageLocationId = $request->input('storage_location_id');
         $status = (string) $request->input('status', 'all');
         $onlyWithStock = (string) $request->input('only_with_stock', '1');
-        $perPage = min(max((int) $request->input('per_page', 15), 5), 100);
+        $perPage = min(max((int) $request->input('per_page', 10), 5), 10);
 
         $allowedSorts = ['expiry_date', 'received_date', 'qty_remaining', 'batch_number'];
         $sortBy = in_array($request->input('sort_by'), $allowedSorts, true)

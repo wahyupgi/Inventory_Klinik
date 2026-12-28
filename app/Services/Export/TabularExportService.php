@@ -149,7 +149,7 @@ class TabularExportService
 
         $cellBorder = $this->makeBorder('CBD5E1');
         $summaryBorder = $this->makeBorder('BFDBFE');
-        $headerBorder = $this->makeBorder('1E3A8A');
+        $headerBorder = $this->makeBorder('07609A');
 
         $titleStyle = new Style(
             fontBold: true,
@@ -172,7 +172,7 @@ class TabularExportService
         $summaryStyle = new Style(
             fontBold: true,
             fontSize: 9,
-            fontColor: '1E3A8A',
+            fontColor: '07609A',
             fontName: 'Calibri',
             cellAlignment: CellAlignment::LEFT,
             cellVerticalAlignment: CellVerticalAlignment::CENTER,
@@ -275,7 +275,7 @@ class TabularExportService
                     cellVerticalAlignment: CellVerticalAlignment::CENTER,
                     shouldWrapText: true,
                     border: $headerBorder,
-                    backgroundColor: '1E3A8A',
+                    backgroundColor: '07609A',
                 ),
                 $alignments
             );

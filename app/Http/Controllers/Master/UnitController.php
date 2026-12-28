@@ -31,7 +31,7 @@ class UnitController extends Controller
         $search = trim((string) $request->input('search', ''));
         $status = (string) $request->input('status', 'all');
         $allowDecimal = (string) $request->input('allow_decimal', 'all');
-        $perPage = min(max((int) $request->input('per_page', 15), 5), 100);
+        $perPage = min(max((int) $request->input('per_page', 10), 5), 10);
 
         $allowedSorts = ['code', 'name', 'created_at'];
         $sortBy = in_array($request->input('sort_by'), $allowedSorts, true)

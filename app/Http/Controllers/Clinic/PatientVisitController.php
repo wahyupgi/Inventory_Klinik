@@ -36,7 +36,7 @@ class PatientVisitController extends Controller
         $department = trim((string) $request->input('department', ''));
         $dateFrom = trim((string) $request->input('date_from', ''));
         $dateTo = trim((string) $request->input('date_to', ''));
-        $perPage = min(max((int) $request->input('per_page', 15), 5), 100);
+        $perPage = min(max((int) $request->input('per_page', 10), 5), 10);
 
         $query = PatientVisit::query()
             ->with([

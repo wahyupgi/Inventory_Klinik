@@ -650,7 +650,7 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
             <div class="mb-2 text-sm font-semibold">Daftar Barang</div>
             <a-table
                 :data-source="selected.items"
-                :pagination="false"
+                :pagination="{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }"
                 row-key="id"
                 size="small"
                 :scroll="{ x: 420 }"

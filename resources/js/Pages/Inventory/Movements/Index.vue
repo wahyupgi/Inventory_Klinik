@@ -276,7 +276,7 @@ function formatDateTime(value: string | null): string {
                 current: props.movements.current_page,
                 pageSize: props.movements.per_page,
                 total: props.movements.total,
-                showSizeChanger: true,
+                showSizeChanger: false,
                 showTotal: (total: number) => `Total ${total} mutasi`,
             }"
             @change="handlePageChange"

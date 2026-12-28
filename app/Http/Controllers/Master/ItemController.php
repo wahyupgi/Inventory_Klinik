@@ -36,7 +36,7 @@ class ItemController extends Controller
         $itemType = (string) $request->input('item_type', '');
         $categoryId = $request->input('category_id');
         $status = (string) $request->input('status', 'all');
-        $perPage = min(max((int) $request->input('per_page', 15), 5), 100);
+        $perPage = min(max((int) $request->input('per_page', 10), 5), 10);
 
         $allowedSorts = ['sku', 'name', 'min_stock', 'created_at'];
         $sortBy = in_array($request->input('sort_by'), $allowedSorts, true)

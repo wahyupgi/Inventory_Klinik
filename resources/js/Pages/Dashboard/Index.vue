@@ -5,14 +5,13 @@ import dayjs from 'dayjs';
 import type { ChartData, ChartOptions } from 'chart.js';
 import {
     AlertOutlined,
-    ArrowDownOutlined,
-    ArrowUpOutlined,
     ClockCircleOutlined,
     HeartOutlined,
     RightOutlined,
     SafetyCertificateOutlined,
     SyncOutlined,
 } from '@ant-design/icons-vue';
+import ClinicNavIcon from '@/Components/ClinicNavIcon.vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import StatCard from '@/Components/StatCard.vue';
 import EmptyState from '@/Components/EmptyState.vue';
@@ -407,26 +406,26 @@ function go(routeName: string, params: Record<string, string> = {}): void {
     <Head title="Dashboard" />
 
     <PageHeader
-        title="Dashboard Klinik Pabrik"
+        title="Dashboard Klinik"
         subtitle="Pantau kunjungan karyawan sakit, pergerakan obat, dan kondisi Kotak P3K secara realtime."
     >
         <template #actions>
             <div class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
                 <a-button type="primary" class="w-full sm:w-auto" @click="go('patient-visits.index')">
-                    <template #icon><HeartOutlined /></template>
+                    <template #icon><ClinicNavIcon name="visits" size="sm" /></template>
                     Catat Pasien Sakit
                 </a-button>
                 <a-button class="w-full sm:w-auto" @click="go('transactions.goods-receipts.index')">
-                    <template #icon><ArrowDownOutlined /></template>
+                    <template #icon><ClinicNavIcon name="restock" size="sm" /></template>
                     Ambil Stok
                 </a-button>
                 <a-button class="w-full sm:w-auto" @click="go('transactions.goods-issues.index')">
-                    <template #icon><ArrowUpOutlined /></template>
+                    <template #icon><ClinicNavIcon name="usage" size="sm" /></template>
                     Catat Pemakaian
                 </a-button>
                 <a-button class="w-full sm:w-auto" @click="go('first-aid-kits.index')">
-                    <template #icon><SafetyCertificateOutlined /></template>
-                    Cek / Isi P3K
+                    <template #icon><ClinicNavIcon name="p3k" size="sm" /></template>
+                    Cek P3K
                 </a-button>
             </div>
         </template>
