@@ -11,6 +11,7 @@ use App\Models\Warehouse;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class ItemTest extends TestCase
@@ -157,5 +158,34 @@ class ItemTest extends TestCase
             ->patch("/master/items/{$item->id}/toggle-status")
             ->assertSessionHas('success');
         $this->assertFalse($item->fresh()->is_active);
+    }
+
+    public function test_force_delete_item_requires_dedicated_force_delete_permission(): void
+    {
+        $item = Item::query()->create([
+            'sku' => 'OBT-FORCE',
+            'name' => 'Cetirizine 10mg',
+            'item_type' => 'medicine',
+            'category_id' => $this->obatCategory->id,
+            'base_unit_id' => $this->tab->id,
+            'track_batch' => false,
+            'track_expiry' => false,
+            'min_stock' => 5,
+        ]);
+
+        $role = Role::query()->firstOrCreate(['name' => 'deactivate_only', 'guard_name' => 'web']);
+        $role->syncPermissions(['items.view', 'items.deactivate']);
+        $limitedUser = User::factory()->create();
+        $limitedUser->assignRole($role);
+
+        $this->actingAs($limitedUser)
+            ->delete("/master/items/{$item->id}/force")
+            ->assertForbidden();
+        $this->assertDatabaseHas('items', ['id' => $item->id]);
+
+        $this->actingAs($this->nurse)
+            ->delete("/master/items/{$item->id}/force")
+            ->assertSessionHas('success');
+        $this->assertDatabaseMissing('items', ['id' => $item->id]);
     }
 }

@@ -64,6 +64,7 @@ class LoginRequest extends FormRequest
 
         if (! Auth::attempt(['username' => $username, 'password' => $password], $remember)) {
             RateLimiter::hit($this->throttleKey(), 60);
+            RateLimiter::hit($this->ipThrottleKey(), 60);
 
             $auditLogger->log(
                 event: 'auth.failed',
@@ -82,6 +83,7 @@ class LoginRequest extends FormRequest
         if (! $user->is_active) {
             Auth::guard('web')->logout();
             RateLimiter::hit($this->throttleKey(), 60);
+            RateLimiter::hit($this->ipThrottleKey(), 60);
 
             $auditLogger->log(
                 event: 'auth.failed',
@@ -92,7 +94,7 @@ class LoginRequest extends FormRequest
             );
 
             throw ValidationException::withMessages([
-                'username' => 'Akun Anda sedang nonaktif. Silakan hubungi administrator.',
+                'username' => 'Username atau password yang Anda masukkan tidak valid.',
             ]);
         }
 
@@ -108,21 +110,34 @@ class LoginRequest extends FormRequest
      */
     public function ensureIsNotRateLimited(): void
     {
-        if (! RateLimiter::tooManyAttempts($this->throttleKey(), 5)) {
-            return;
+        if (RateLimiter::tooManyAttempts($this->throttleKey(), 5)) {
+            event(new Lockout($this));
+
+            $seconds = RateLimiter::availableIn($this->throttleKey());
+
+            throw ValidationException::withMessages([
+                'username' => "Terlalu banyak percobaan login. Silakan coba lagi dalam {$seconds} detik.",
+            ]);
         }
 
-        event(new Lockout($this));
+        if (RateLimiter::tooManyAttempts($this->ipThrottleKey(), 20)) {
+            event(new Lockout($this));
 
-        $seconds = RateLimiter::availableIn($this->throttleKey());
+            $seconds = RateLimiter::availableIn($this->ipThrottleKey());
 
-        throw ValidationException::withMessages([
-            'username' => "Terlalu banyak percobaan login. Silakan coba lagi dalam {$seconds} detik.",
-        ]);
+            throw ValidationException::withMessages([
+                'username' => "Terlalu banyak percobaan login dari jaringan ini. Silakan coba lagi dalam {$seconds} detik.",
+            ]);
+        }
     }
 
     public function throttleKey(): string
     {
         return Str::transliterate(Str::lower(trim($this->string('username')->toString())).'|'.$this->ip());
+    }
+
+    public function ipThrottleKey(): string
+    {
+        return 'login-ip|'.$this->ip();
     }
 }

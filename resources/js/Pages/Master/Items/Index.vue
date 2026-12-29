@@ -489,9 +489,8 @@ function isLowStock(record: ItemRecord): boolean {
                                     @change="toggleStatus(record)"
                                 />
                             </a-tooltip>
-                            <template v-if="can('items.deactivate')">
+                            <template v-if="!record.has_history && can('items.deactivate')">
                                 <a-popconfirm
-                                    v-if="!record.has_history"
                                     title="Hapus barang ini secara permanen?"
                                     ok-text="Ya, Hapus"
                                     cancel-text="Batal"
@@ -504,12 +503,12 @@ function isLowStock(record: ItemRecord): boolean {
                                         </a-button>
                                     </a-tooltip>
                                 </a-popconfirm>
-                                <a-tooltip v-else title="Hapus">
-                                    <a-button type="text" size="small" danger @click="openForceDelete(record)">
-                                        <template #icon><DeleteOutlined /></template>
-                                    </a-button>
-                                </a-tooltip>
                             </template>
+                            <a-tooltip v-else-if="record.has_history && can('items.force_delete')" title="Hapus">
+                                <a-button type="text" size="small" danger @click="openForceDelete(record)">
+                                    <template #icon><DeleteOutlined /></template>
+                                </a-button>
+                            </a-tooltip>
                         </div>
                     </template>
                 </template>

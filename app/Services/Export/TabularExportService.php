@@ -417,7 +417,7 @@ class TabularExportService
             'printedBy' => $actor->name,
         ])->render();
 
-        $options = new DompdfOptions();
+        $options = new DompdfOptions;
         $options->set('isRemoteEnabled', false);
         $options->set('defaultFont', 'DejaVu Sans');
 
@@ -588,7 +588,15 @@ class TabularExportService
         }
 
         $text = (string) ($value ?? '');
-        if ($text !== '' && preg_match('/^[=+\-@\t\r]/', $text) === 1 && ! preg_match('/^[+-]\d/', $text)) {
+        if ($text === '') {
+            return $text;
+        }
+
+        $trimmed = ltrim($text, " \t\r\n");
+        $startsWithFormulaPrefix = preg_match('/^[=+\-@\t\r]/', $text) === 1
+            || ($trimmed !== '' && preg_match('/^[=+\-@]/', $trimmed) === 1);
+
+        if ($startsWithFormulaPrefix && preg_match('/^[+-]?\d+(?:[.,]\d+)?$/', $trimmed) !== 1) {
             return "'".$text;
         }
 

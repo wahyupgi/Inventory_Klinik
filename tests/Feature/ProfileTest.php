@@ -100,6 +100,51 @@ class ProfileTest extends TestCase
         ]);
     }
 
+    public function test_weak_passwords_are_rejected_and_password_change_regenerates_session(): void
+    {
+        $user = User::factory()->create([
+            'password' => 'OldPassword123',
+        ]);
+        $user->assignRole('perawat');
+
+        $this->actingAs($user)
+            ->from('/profile')
+            ->put('/profile/password', [
+                'current_password' => 'OldPassword123',
+                'password' => 'alllowercase',
+                'password_confirmation' => 'alllowercase',
+            ])
+            ->assertRedirect('/profile')
+            ->assertSessionHasErrors('password');
+
+        $this->actingAs($user)
+            ->from('/profile')
+            ->put('/profile/password', [
+                'current_password' => 'OldPassword123',
+                'password' => 'OnlyLetters',
+                'password_confirmation' => 'OnlyLetters',
+            ])
+            ->assertRedirect('/profile')
+            ->assertSessionHasErrors('password');
+
+        $oldToken = $user->remember_token;
+        $this->actingAs($user)->get('/profile');
+        $oldSessionId = session()->getId();
+
+        $this->actingAs($user)
+            ->from('/profile')
+            ->put('/profile/password', [
+                'current_password' => 'OldPassword123',
+                'password' => 'StrongPass456',
+                'password_confirmation' => 'StrongPass456',
+            ])
+            ->assertRedirect('/profile')
+            ->assertSessionHas('success');
+
+        $this->assertNotSame($oldSessionId, session()->getId());
+        $this->assertNotSame($oldToken, $user->fresh()->remember_token);
+    }
+
     public function test_user_can_persist_theme_and_sidebar_preferences(): void
     {
         $user = User::factory()->create([

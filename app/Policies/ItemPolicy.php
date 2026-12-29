@@ -36,4 +36,9 @@ class ItemPolicy
     {
         return $user->can('items.deactivate');
     }
+
+    public function forceDelete(User $user, Item $item): bool
+    {
+        return $user->can('items.force_delete');
+    }
 }

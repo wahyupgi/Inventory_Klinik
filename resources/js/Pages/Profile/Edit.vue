@@ -131,6 +131,7 @@ function handleThemeSwitch(checked: boolean | string | number, event?: Event): v
                             <a-col :xs="24" :sm="12">
                                 <a-form-item
                                     label="Password Baru"
+                                    extra="Minimal 8 karakter, kombinasi huruf besar, huruf kecil, dan angka."
                                     :validate-status="passwordForm.errors.password ? 'error' : ''"
                                     :help="passwordForm.errors.password"
                                 >

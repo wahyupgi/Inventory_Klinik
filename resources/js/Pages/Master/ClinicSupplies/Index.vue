@@ -1905,9 +1905,8 @@ function confirmForceDeleteItem(): void {
 
         <template v-if="selectedItem" #footer>
             <div class="flex flex-wrap items-center justify-between gap-2">
-                <template v-if="can('items.deactivate')">
+                <template v-if="!selectedItem.has_history && can('items.deactivate')">
                     <a-popconfirm
-                        v-if="!selectedItem.has_history"
                         title="Hapus barang klinik ini secara permanen?"
                         ok-text="Ya, Hapus"
                         cancel-text="Batal"
@@ -1919,11 +1918,16 @@ function confirmForceDeleteItem(): void {
                             Hapus
                         </a-button>
                     </a-popconfirm>
-                    <a-button v-else danger :loading="deletingItem" @click="openForceDeleteItem(selectedItem)">
-                        <template #icon><DeleteOutlined /></template>
-                        Hapus
-                    </a-button>
                 </template>
+                <a-button
+                    v-else-if="selectedItem.has_history && can('items.force_delete')"
+                    danger
+                    :loading="deletingItem"
+                    @click="openForceDeleteItem(selectedItem)"
+                >
+                    <template #icon><DeleteOutlined /></template>
+                    Hapus
+                </a-button>
                 <span v-else />
 
                 <div class="flex items-center gap-2">

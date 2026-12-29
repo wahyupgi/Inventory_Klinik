@@ -48,6 +48,7 @@ COPY --from=frontend /app/public/build ./public/build
 
 RUN composer dump-autoload --optimize --no-dev \
     && php artisan package:discover --ansi \
+    && rm -f /usr/bin/composer \
     && mkdir -p /run/nginx storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
     && chown -R www-data:www-data storage bootstrap/cache \
     && chmod -R 775 storage bootstrap/cache

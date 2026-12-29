@@ -9,6 +9,9 @@ use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -47,7 +50,19 @@ class ProfileController extends Controller
 
         $user->forceFill([
             'password' => $request->validated('password'),
+            'remember_token' => Str::random(60),
         ])->save();
+
+        $request->session()->regenerate();
+
+        $sessionTable = (string) config('session.table', 'sessions');
+        if (config('session.driver') === 'database' && Schema::hasTable($sessionTable)) {
+            DB::connection(config('session.connection'))
+                ->table($sessionTable)
+                ->where('user_id', $user->id)
+                ->where('id', '!=', $request->session()->getId())
+                ->delete();
+        }
 
         $auditLogger->log(
             event: 'profile.password_changed',

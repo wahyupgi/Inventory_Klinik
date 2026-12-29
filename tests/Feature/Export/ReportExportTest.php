@@ -7,6 +7,7 @@ use App\Models\Item;
 use App\Models\ItemCategory;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\Export\TabularExportService;
 use App\Services\FirstAid\FirstAidKitService;
 use App\Services\Inventory\GoodsIssueService;
 use App\Services\Inventory\GoodsReceiptService;
@@ -128,7 +129,7 @@ class ReportExportTest extends TestCase
             $xlsxContent = (string) file_get_contents($xlsxFile);
             $this->assertStringStartsWith('PK', $xlsxContent);
 
-            $zip = new \ZipArchive();
+            $zip = new \ZipArchive;
             $this->assertTrue($zip->open($xlsxFile) === true);
             $this->assertNotFalse($zip->getFromName('xl/styles.xml'));
             $sheetXml = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
@@ -175,5 +176,57 @@ class ReportExportTest extends TestCase
         $this->actingAs($this->nurse)
             ->get('/exports/stocks?format=docx')
             ->assertStatus(422);
+    }
+
+    public function test_export_enforces_per_report_module_permissions(): void
+    {
+        $purchasing = User::factory()->create();
+        $purchasing->assignRole('purchasing');
+
+        // Purchasing has reports.export + goods_receipts.view, NOT patient_visits.view or stocks.view
+        $this->actingAs($purchasing)
+            ->get('/exports/patient_visits?format=csv')
+            ->assertForbidden();
+
+        $this->actingAs($purchasing)
+            ->get('/exports/stocks?format=csv')
+            ->assertForbidden();
+
+        $this->actingAs($purchasing)
+            ->get('/exports/goods_receipts?format=csv')
+            ->assertOk();
+    }
+
+    public function test_csv_export_neutralizes_formula_injection_payloads(): void
+    {
+        $obatCat = ItemCategory::query()->where('code', 'CAT-OBAT')->firstOrFail();
+        $tab = Unit::query()->where('code', 'TAB')->firstOrFail();
+
+        $evilItem = Item::query()->create([
+            'sku' => 'OBT-CSV01',
+            'name' => "+1+cmd|'/C calc'!A0",
+            'category_id' => $obatCat->id,
+            'base_unit_id' => $tab->id,
+            'item_type' => 'medicine',
+            'min_stock' => 10,
+        ]);
+
+        $formulaItem = Item::query()->create([
+            'sku' => 'OBT-CSV02',
+            'name' => '=SUM(A1:A2)',
+            'category_id' => $obatCat->id,
+            'base_unit_id' => $tab->id,
+            'item_type' => 'medicine',
+            'min_stock' => 10,
+        ]);
+
+        $service = app(TabularExportService::class);
+        $reflection = new \ReflectionMethod($service, 'sanitizeSpreadsheetCell');
+
+        $this->assertSame("'+1+cmd|'/C calc'!A0", $reflection->invoke($service, $evilItem->name));
+        $this->assertSame("'=SUM(A1:A2)", $reflection->invoke($service, $formulaItem->name));
+        $this->assertSame("'  =SUM(A1:A2)", $reflection->invoke($service, '  =SUM(A1:A2)'));
+        $this->assertSame('-5', $reflection->invoke($service, '-5'));
+        $this->assertSame('+10.5', $reflection->invoke($service, '+10.5'));
     }
 }

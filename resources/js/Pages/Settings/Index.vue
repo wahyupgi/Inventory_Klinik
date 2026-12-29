@@ -243,6 +243,7 @@ const purgeForm = reactive({
     include_transactions: true,
     include_logs: true,
     backup_confirmed: false,
+    current_password: '',
 });
 
 const purgeErrors = ref<Record<string, string>>({});
@@ -404,6 +405,7 @@ watch(
 
 function openPurgeConfirm(): void {
     purgeErrors.value = {};
+    purgeForm.current_password = '';
     if (!purgeForm.include_transactions && !purgeForm.include_logs) {
         purgeErrors.value.include_transactions = 'Pilih minimal satu jenis data untuk dibersihkan.';
         return;
@@ -416,6 +418,13 @@ function openPurgeConfirm(): void {
 }
 
 function submitPurgeHistory(): void {
+    if (!purgeForm.current_password.trim()) {
+        purgeErrors.value = {
+            current_password: 'Password akun saat ini wajib diisi untuk konfirmasi pembersihan.',
+        };
+        return;
+    }
+
     purgingHistory.value = true;
     purgeErrors.value = {};
 
@@ -426,15 +435,22 @@ function submitPurgeHistory(): void {
             include_transactions: purgeForm.include_transactions,
             include_logs: purgeForm.include_logs,
             backup_confirmed: purgeForm.backup_confirmed,
+            current_password: purgeForm.current_password,
         },
         {
             preserveScroll: true,
             onError: (errors) => {
                 purgeErrors.value = errors;
-                confirmPurgeModalOpen.value = false;
+                if (errors.current_password) {
+                    purgeForm.current_password = '';
+                    confirmPurgeModalOpen.value = true;
+                } else {
+                    confirmPurgeModalOpen.value = false;
+                }
             },
             onSuccess: () => {
                 confirmPurgeModalOpen.value = false;
+                purgeForm.current_password = '';
                 purgeForm.backup_confirmed = false;
                 void fetchPurgePreview();
             },
@@ -948,7 +964,7 @@ function submitPurgeHistory(): void {
         :width="modalWidth(460)"
         ok-text="Ya, Bersihkan Permanen"
         cancel-text="Batal"
-        :ok-button-props="{ danger: true }"
+        :ok-button-props="{ danger: true, disabled: !purgeForm.current_password.trim() }"
         :confirm-loading="purgingHistory"
         @ok="submitPurgeHistory"
     >
@@ -968,6 +984,22 @@ function submitPurgeHistory(): void {
             <p class="m-0 text-xs text-slate-500 dark:text-slate-400">
                 Master barang, saldo stok aktif, batch yang masih bersisa, dan isi Kotak P3K akan tetap utuh dan tidak berubah.
             </p>
+            <a-form layout="vertical" class="mt-2">
+                <a-form-item
+                    label="Konfirmasi Password Akun"
+                    required
+                    :validate-status="purgeErrors.current_password ? 'error' : ''"
+                    :help="purgeErrors.current_password"
+                    class="mb-0"
+                >
+                    <a-input-password
+                        v-model:value="purgeForm.current_password"
+                        autocomplete="current-password"
+                        placeholder="Masukkan password akun Anda saat ini"
+                        @press-enter="submitPurgeHistory"
+                    />
+                </a-form-item>
+            </a-form>
         </div>
     </a-modal>
 

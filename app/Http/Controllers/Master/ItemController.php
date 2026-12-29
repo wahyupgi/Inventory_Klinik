@@ -235,7 +235,7 @@ class ItemController extends Controller
 
     public function forceDestroy(Request $request, Item $item): RedirectResponse
     {
-        Gate::authorize('delete', $item);
+        Gate::authorize('forceDelete', $item);
 
         /** @var User $actor */
         $actor = $request->user();

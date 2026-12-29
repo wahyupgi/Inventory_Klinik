@@ -277,4 +277,23 @@ class AuthTest extends TestCase
                 ->where('expiredMessage', fn ($value) => is_string($value) && str_contains($value, '6 jam'))
             );
     }
+
+    public function test_security_headers_are_set_and_inactive_json_request_returns_403(): void
+    {
+        $loginResponse = $this->get('/login');
+        $loginResponse->assertOk()
+            ->assertHeader('X-Frame-Options', 'SAMEORIGIN')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+            ->assertHeader('Permissions-Policy');
+
+        $inactive = User::factory()->create(['is_active' => false]);
+        $inactive->assignRole('perawat');
+
+        $this->actingAs($inactive)
+            ->getJson('/search/global?q=para')
+            ->assertForbidden()
+            ->assertJsonStructure(['message']);
+        $this->assertGuest();
+    }
 }

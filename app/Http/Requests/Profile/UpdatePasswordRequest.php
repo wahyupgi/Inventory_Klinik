@@ -19,7 +19,7 @@ class UpdatePasswordRequest extends FormRequest
     {
         return [
             'current_password' => ['required', 'current_password'],
-            'password' => ['required', 'confirmed', Password::min(8)],
+            'password' => ['required', 'confirmed', Password::min(8)->mixedCase()->numbers()],
         ];
     }
 
@@ -34,6 +34,8 @@ class UpdatePasswordRequest extends FormRequest
             'password.required' => 'Password baru wajib diisi.',
             'password.confirmed' => 'Konfirmasi password baru tidak cocok.',
             'password.min' => 'Password baru minimal 8 karakter.',
+            'password.mixed' => 'Password baru harus mengandung kombinasi huruf besar dan huruf kecil.',
+            'password.numbers' => 'Password baru harus mengandung minimal satu angka.',
         ];
     }
 }

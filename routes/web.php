@@ -34,8 +34,12 @@ Route::middleware(['auth', 'active', 'idle.timeout'])->group(function (): void {
     Route::get('/', [DashboardController::class, 'index'])->name('home');
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
-    Route::get('/search/global', GlobalSearchController::class)->name('search.global');
-    Route::get('/exports/{type}', ReportExportController::class)->name('exports.download');
+    Route::get('/search/global', GlobalSearchController::class)
+        ->middleware('throttle:60,1')
+        ->name('search.global');
+    Route::get('/exports/{type}', ReportExportController::class)
+        ->middleware('throttle:30,1')
+        ->name('exports.download');
 
     Route::prefix('master')->name('master.')->group(function (): void {
         Route::get('/items', [ItemController::class, 'index'])->name('items.index');
@@ -130,13 +134,17 @@ Route::middleware(['auth', 'active', 'idle.timeout'])->group(function (): void {
     Route::put('/settings', [SystemSettingController::class, 'update'])->name('settings.update');
     Route::get('/settings/maintenance/preview', [SystemSettingController::class, 'previewPurge'])->name('settings.maintenance.preview');
     Route::post('/settings/maintenance/cleanup-system', [SystemSettingController::class, 'cleanupSystem'])->name('settings.maintenance.cleanup-system');
-    Route::post('/settings/maintenance/purge-history', [SystemSettingController::class, 'purgeHistory'])->name('settings.maintenance.purge-history');
+    Route::post('/settings/maintenance/purge-history', [SystemSettingController::class, 'purgeHistory'])
+        ->middleware('throttle:6,1')
+        ->name('settings.maintenance.purge-history');
     Route::post('/settings/departments', [SystemSettingController::class, 'storeDepartment'])->name('settings.departments.store');
     Route::put('/settings/departments/{department}', [SystemSettingController::class, 'updateDepartment'])->name('settings.departments.update');
     Route::delete('/settings/departments/{department}', [SystemSettingController::class, 'destroyDepartment'])->name('settings.departments.destroy');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
+    Route::put('/profile/password', [ProfileController::class, 'updatePassword'])
+        ->middleware('throttle:6,1')
+        ->name('profile.password');
     Route::patch('/profile/preferences', [ProfileController::class, 'updatePreferences'])->name('profile.preferences');
 });

@@ -20,6 +20,7 @@ use App\Services\Inventory\GoodsReceiptService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class DashboardFoundationTest extends TestCase
@@ -312,5 +313,61 @@ class DashboardFoundationTest extends TestCase
         $this->actingAs($user)
             ->get('/dashboard')
             ->assertForbidden();
+    }
+
+    public function test_dashboard_omits_sensitive_module_data_when_user_lacks_module_permissions(): void
+    {
+        $role = Role::query()->firstOrCreate(['name' => 'dashboard_only', 'guard_name' => 'web']);
+        $role->syncPermissions(['dashboard.view']);
+        $viewer = User::factory()->create();
+        $viewer->assignRole($role);
+
+        $nurse = User::factory()->create();
+        $nurse->assignRole('perawat');
+
+        $category = ItemCategory::query()->where('code', 'CAT-OBAT')->firstOrFail();
+        $unit = Unit::query()->where('code', 'TAB')->firstOrFail();
+        Item::query()->create([
+            'sku' => 'OBT-HIDE',
+            'name' => 'Hidden Low Medicine',
+            'category_id' => $category->id,
+            'base_unit_id' => $unit->id,
+            'item_type' => 'medicine',
+            'min_stock' => 20,
+            'is_active' => true,
+        ]);
+
+        FirstAidKit::query()->create([
+            'code' => 'P3K-HIDE',
+            'name' => 'Hidden Kit',
+            'location' => 'Gudang',
+            'check_interval_days' => 30,
+            'last_condition' => 'needs_refill',
+            'is_active' => true,
+        ]);
+
+        app(PatientVisitService::class)->createVisit([
+            'visit_date' => today()->toDateString(),
+            'employee_name' => 'Pasien Rahasia',
+            'department' => 'HRD',
+            'complaint' => 'Keluhan Medis Rahasia',
+            'items' => [],
+        ], $nurse);
+
+        $this->actingAs($viewer)
+            ->get('/dashboard')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Dashboard/Index')
+                ->has('recentVisits', 0)
+                ->has('lowStockItems', 0)
+                ->has('lowStockClinicSupplies', 0)
+                ->has('firstAidKits', 0)
+                ->where('metrics.visits_today', 0)
+                ->where('metrics.visits_this_month', 0)
+                ->where('metrics.p3k_total', 0)
+                ->where('metrics.p3k_needs_attention', 0)
+                ->has('charts.visitsByDepartment.labels', 0)
+            );
     }
 }

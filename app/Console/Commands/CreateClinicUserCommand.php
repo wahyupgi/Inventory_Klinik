@@ -7,6 +7,7 @@ use App\Services\Audit\AuditLogger;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 use Spatie\Permission\Models\Role;
 
 class CreateClinicUserCommand extends Command
@@ -52,7 +53,7 @@ class CreateClinicUserCommand extends Command
             'name' => ['required', 'string', 'max:255'],
             'username' => ['required', 'string', 'min:3', 'max:60', 'regex:/^[a-z0-9._-]+$/', 'unique:users,username'],
             'email' => ['nullable', 'string', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:8'],
+            'password' => ['required', 'string', Password::min(8)->mixedCase()->numbers()],
             'role' => ['required', 'string', 'exists:roles,name'],
             'job_title' => ['required', 'string', 'max:100'],
         ], [

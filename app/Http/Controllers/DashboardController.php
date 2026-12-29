@@ -31,6 +31,14 @@ class DashboardController extends Controller
     {
         Gate::authorize('dashboard.view');
 
+        $user = $request->user();
+        $canViewVisits = $user?->can('patient_visits.view') ?? false;
+        $canViewStocks = $user?->can('stocks.view') ?? false;
+        $canViewClinicSupplies = ($user?->can('stocks.view') ?? false)
+            || ($user?->can('goods_receipts.view') ?? false)
+            || ($user?->can('goods_issues.view') ?? false);
+        $canViewP3k = $user?->can('first_aid_kits.view') ?? false;
+
         $today = today();
 
         $monthShortLabels = KpiPeriodService::MONTH_SHORT_LABELS;
@@ -215,39 +223,43 @@ class DashboardController extends Controller
                 ];
             };
 
-            $lowStockItems = Item::query()
-                ->where('items.is_active', true)
-                ->where('items.item_type', '!=', $clinicSupplyType)
-                ->select('items.*', DB::raw('COALESCE(sb.total_stock, 0) as total_stock'))
-                ->leftJoinSub($stockSub, 'sb', 'sb.item_id', '=', 'items.id')
-                ->with('baseUnit:id,code')
-                ->where(function ($q): void {
-                    $q->whereRaw('COALESCE(sb.total_stock, 0) <= 0')
-                        ->orWhereRaw('items.min_stock > 0 AND COALESCE(sb.total_stock, 0) <= items.min_stock');
-                })
-                ->orderByRaw('COALESCE(sb.total_stock, 0) ASC')
-                ->orderBy('items.name')
-                ->limit(8)
-                ->get()
-                ->map($mapLowStock)
-                ->all();
+            $lowStockItems = $canViewStocks
+                ? Item::query()
+                    ->where('items.is_active', true)
+                    ->where('items.item_type', '!=', $clinicSupplyType)
+                    ->select('items.*', DB::raw('COALESCE(sb.total_stock, 0) as total_stock'))
+                    ->leftJoinSub($stockSub, 'sb', 'sb.item_id', '=', 'items.id')
+                    ->with('baseUnit:id,code')
+                    ->where(function ($q): void {
+                        $q->whereRaw('COALESCE(sb.total_stock, 0) <= 0')
+                            ->orWhereRaw('items.min_stock > 0 AND COALESCE(sb.total_stock, 0) <= items.min_stock');
+                    })
+                    ->orderByRaw('COALESCE(sb.total_stock, 0) ASC')
+                    ->orderBy('items.name')
+                    ->limit(8)
+                    ->get()
+                    ->map($mapLowStock)
+                    ->all()
+                : [];
 
-            $lowStockClinicSupplies = Item::query()
-                ->where('items.is_active', true)
-                ->where('items.item_type', $clinicSupplyType)
-                ->select('items.*', DB::raw('COALESCE(sb.total_stock, 0) as total_stock'))
-                ->leftJoinSub($stockSub, 'sb', 'sb.item_id', '=', 'items.id')
-                ->with('baseUnit:id,code')
-                ->where(function ($q): void {
-                    $q->whereRaw('COALESCE(sb.total_stock, 0) <= 0')
-                        ->orWhereRaw('items.min_stock > 0 AND COALESCE(sb.total_stock, 0) <= items.min_stock');
-                })
-                ->orderByRaw('COALESCE(sb.total_stock, 0) ASC')
-                ->orderBy('items.name')
-                ->limit(8)
-                ->get()
-                ->map($mapLowStock)
-                ->all();
+            $lowStockClinicSupplies = $canViewClinicSupplies
+                ? Item::query()
+                    ->where('items.is_active', true)
+                    ->where('items.item_type', $clinicSupplyType)
+                    ->select('items.*', DB::raw('COALESCE(sb.total_stock, 0) as total_stock'))
+                    ->leftJoinSub($stockSub, 'sb', 'sb.item_id', '=', 'items.id')
+                    ->with('baseUnit:id,code')
+                    ->where(function ($q): void {
+                        $q->whereRaw('COALESCE(sb.total_stock, 0) <= 0')
+                            ->orWhereRaw('items.min_stock > 0 AND COALESCE(sb.total_stock, 0) <= items.min_stock');
+                    })
+                    ->orderByRaw('COALESCE(sb.total_stock, 0) ASC')
+                    ->orderBy('items.name')
+                    ->limit(8)
+                    ->get()
+                    ->map($mapLowStock)
+                    ->all()
+                : [];
         }
 
         // Active-period charts & metrics
@@ -267,17 +279,17 @@ class DashboardController extends Controller
         if ($rangeInput === 'year') {
             $yearly = $kpiService->yearlyBreakdown($selectedYear, $warehouseId);
             $dateLabels = $yearly['labels'];
-            $visitTotalSeries = $yearly['visits_total_series'];
-            $visitWithMedSeries = $yearly['visits_with_medicine_series'];
+            $visitTotalSeries = $canViewVisits ? $yearly['visits_total_series'] : array_fill(0, count($dateLabels), 0);
+            $visitWithMedSeries = $canViewVisits ? $yearly['visits_with_medicine_series'] : array_fill(0, count($dateLabels), 0);
             $stockInSeries = $yearly['stock_in_series'];
             $stockOutSeries = $yearly['stock_out_series'];
-            $departmentCounts = $yearly['department_counts'];
+            $departmentCounts = $canViewVisits ? $yearly['department_counts'] : [];
 
-            $visitsInPeriodCount = $yearly['totals']['visits_total'];
-            $visitsWithMedicineInPeriodCount = $yearly['totals']['visits_with_medicine'];
+            $visitsInPeriodCount = $canViewVisits ? $yearly['totals']['visits_total'] : 0;
+            $visitsWithMedicineInPeriodCount = $canViewVisits ? $yearly['totals']['visits_with_medicine'] : 0;
             $stockInInPeriod = $yearly['totals']['stock_in'];
             $stockOutInPeriod = $yearly['totals']['stock_out'];
-            $p3kInspectionsInPeriodCount = $yearly['totals']['p3k_inspections'];
+            $p3kInspectionsInPeriodCount = $canViewP3k ? $yearly['totals']['p3k_inspections'] : 0;
         } else {
             $visitTotalMap = [];
             $visitWithMedMap = [];
@@ -296,26 +308,28 @@ class DashboardController extends Controller
                 $cursor->addDay();
             }
 
-            $visitsInRange = PatientVisit::query()
-                ->whereDate('visit_date', '>=', $startDateStr)
-                ->whereDate('visit_date', '<=', $endDateStr)
-                ->withCount('items')
-                ->get(['id', 'visit_date', 'department']);
+            if ($canViewVisits) {
+                $visitsInRange = PatientVisit::query()
+                    ->whereDate('visit_date', '>=', $startDateStr)
+                    ->whereDate('visit_date', '<=', $endDateStr)
+                    ->withCount('items')
+                    ->get(['id', 'visit_date', 'department']);
 
-            foreach ($visitsInRange as $visit) {
-                $key = $visit->visit_date?->toDateString();
-                if ($key !== null && array_key_exists($key, $visitTotalMap)) {
-                    $visitTotalMap[$key]++;
-                    $visitsInPeriodCount++;
-                    if ((int) ($visit->items_count ?? 0) > 0) {
-                        $visitWithMedMap[$key]++;
-                        $visitsWithMedicineInPeriodCount++;
+                foreach ($visitsInRange as $visit) {
+                    $key = $visit->visit_date?->toDateString();
+                    if ($key !== null && array_key_exists($key, $visitTotalMap)) {
+                        $visitTotalMap[$key]++;
+                        $visitsInPeriodCount++;
+                        if ((int) ($visit->items_count ?? 0) > 0) {
+                            $visitWithMedMap[$key]++;
+                            $visitsWithMedicineInPeriodCount++;
+                        }
                     }
-                }
 
-                $dept = trim((string) ($visit->department ?? ''));
-                $deptLabel = $dept !== '' ? $dept : 'Umum / Lainnya';
-                $departmentCounts[$deptLabel] = ($departmentCounts[$deptLabel] ?? 0) + 1;
+                    $dept = trim((string) ($visit->department ?? ''));
+                    $deptLabel = $dept !== '' ? $dept : 'Umum / Lainnya';
+                    $departmentCounts[$deptLabel] = ($departmentCounts[$deptLabel] ?? 0) + 1;
+                }
             }
 
             if ($warehouseId) {
@@ -370,10 +384,12 @@ class DashboardController extends Controller
                 }
             }
 
-            $p3kInspectionsInPeriodCount = FirstAidKitInspection::query()
-                ->whereDate('inspected_at', '>=', $startDateStr)
-                ->whereDate('inspected_at', '<=', $endDateStr)
-                ->count();
+            $p3kInspectionsInPeriodCount = $canViewP3k
+                ? FirstAidKitInspection::query()
+                    ->whereDate('inspected_at', '>=', $startDateStr)
+                    ->whereDate('inspected_at', '<=', $endDateStr)
+                    ->count()
+                : 0;
 
             $visitTotalSeries = array_values($visitTotalMap);
             $visitWithMedSeries = array_values($visitWithMedMap);
@@ -433,87 +449,98 @@ class DashboardController extends Controller
             ])->all();
         }
 
-        $activeKits = FirstAidKit::query()
-            ->active()
-            ->with('items')
-            ->orderBy('code')
-            ->get();
-
-        $p3kTotal = $activeKits->count();
+        $p3kTotal = 0;
         $p3kNeedsAttention = 0;
+        $firstAidKits = [];
 
-        $firstAidKits = $activeKits->map(function (FirstAidKit $kit) use (&$p3kNeedsAttention): array {
-            $shortageCount = $kit->items->filter(
-                fn (FirstAidKitItem $line): bool => (float) $line->current_qty < (float) $line->standard_qty
-            )->count();
-            $isOverdue = $kit->isOverdueForCheck();
-            $needsRefill = $shortageCount > 0 || $kit->last_condition === 'needs_refill';
-            if ($isOverdue || $needsRefill || $kit->last_condition === 'damaged') {
-                $p3kNeedsAttention++;
-            }
+        if ($canViewP3k) {
+            $activeKits = FirstAidKit::query()
+                ->active()
+                ->with('items')
+                ->orderBy('code')
+                ->get();
 
-            return [
-                'id' => $kit->id,
-                'code' => $kit->code,
-                'name' => $kit->name,
-                'location' => $kit->location,
-                'pic_name' => $kit->pic_name,
-                'last_checked_at' => $kit->last_checked_at?->toIso8601String(),
-                'last_condition' => $kit->last_condition,
-                'is_overdue' => $isOverdue,
-                'needs_refill' => $needsRefill,
-                'shortage_count' => $shortageCount,
-                'items_count' => $kit->items->count(),
-            ];
-        })->all();
+            $p3kTotal = $activeKits->count();
 
-        usort($firstAidKits, function (array $a, array $b): int {
-            $priority = function (array $kit): int {
-                if ($kit['last_condition'] === 'damaged') {
-                    return 0;
-                }
-                if ($kit['needs_refill'] || $kit['shortage_count'] > 0) {
-                    return 1;
-                }
-                if ($kit['is_overdue']) {
-                    return 2;
+            $firstAidKits = $activeKits->map(function (FirstAidKit $kit) use (&$p3kNeedsAttention): array {
+                $shortageCount = $kit->items->filter(
+                    fn (FirstAidKitItem $line): bool => (float) $line->current_qty < (float) $line->standard_qty
+                )->count();
+                $isOverdue = $kit->isOverdueForCheck();
+                $needsRefill = $shortageCount > 0 || $kit->last_condition === 'needs_refill';
+                if ($isOverdue || $needsRefill || $kit->last_condition === 'damaged') {
+                    $p3kNeedsAttention++;
                 }
 
-                return 3;
-            };
+                return [
+                    'id' => $kit->id,
+                    'code' => $kit->code,
+                    'name' => $kit->name,
+                    'location' => $kit->location,
+                    'pic_name' => $kit->pic_name,
+                    'last_checked_at' => $kit->last_checked_at?->toIso8601String(),
+                    'last_condition' => $kit->last_condition,
+                    'is_overdue' => $isOverdue,
+                    'needs_refill' => $needsRefill,
+                    'shortage_count' => $shortageCount,
+                    'items_count' => $kit->items->count(),
+                ];
+            })->all();
 
-            $cmp = $priority($a) <=> $priority($b);
+            usort($firstAidKits, function (array $a, array $b): int {
+                $priority = function (array $kit): int {
+                    if ($kit['last_condition'] === 'damaged') {
+                        return 0;
+                    }
+                    if ($kit['needs_refill'] || $kit['shortage_count'] > 0) {
+                        return 1;
+                    }
+                    if ($kit['is_overdue']) {
+                        return 2;
+                    }
 
-            return $cmp !== 0 ? $cmp : strcmp((string) $a['code'], (string) $b['code']);
-        });
+                    return 3;
+                };
 
-        $recentVisits = PatientVisit::query()
-            ->with(['handler:id,name', 'items.item:id,name,base_unit_id', 'items.item.baseUnit:id,code', 'items.inputUnit:id,code'])
-            ->orderByDesc('visit_date')
-            ->orderByDesc('id')
-            ->limit(5)
-            ->get()
-            ->map(fn (PatientVisit $v): array => [
-                'id' => $v->id,
-                'visit_number' => $v->visit_number,
-                'visit_date' => $v->visit_date?->toDateString(),
-                'employee_name' => $v->employee_name,
-                'department' => $v->department,
-                'complaint' => $v->complaint,
-                'medicines_summary' => $v->items->isNotEmpty()
-                    ? $v->items->map(function ($line): string {
-                        $displayQty = $line->input_qty !== null ? (float) $line->input_qty : (float) $line->qty;
-                        $displayUnit = $line->inputUnit?->code ?? $line->item?->baseUnit?->code ?? '';
+                $cmp = $priority($a) <=> $priority($b);
 
-                        return ($line->item?->name ?? 'Obat').' ('.rtrim(rtrim(number_format($displayQty, 2, ',', '.'), '0'), ',').' '.$displayUnit.')';
-                    })->implode(', ')
-                    : 'Tanpa obat',
-                'handler_name' => $v->handler?->name ?? 'Sistem',
-            ])
-            ->all();
+                return $cmp !== 0 ? $cmp : strcmp((string) $a['code'], (string) $b['code']);
+            });
+        }
 
-        $visitsToday = PatientVisit::query()->whereDate('visit_date', $todayStr)->count();
-        $visitsThisMonth = PatientVisit::query()->whereDate('visit_date', '>=', $today->copy()->startOfMonth()->toDateString())->count();
+        $recentVisits = $canViewVisits
+            ? PatientVisit::query()
+                ->with(['handler:id,name', 'items.item:id,name,base_unit_id', 'items.item.baseUnit:id,code', 'items.inputUnit:id,code'])
+                ->orderByDesc('visit_date')
+                ->orderByDesc('id')
+                ->limit(5)
+                ->get()
+                ->map(fn (PatientVisit $v): array => [
+                    'id' => $v->id,
+                    'visit_number' => $v->visit_number,
+                    'visit_date' => $v->visit_date?->toDateString(),
+                    'employee_name' => $v->employee_name,
+                    'department' => $v->department,
+                    'complaint' => $v->complaint,
+                    'medicines_summary' => $v->items->isNotEmpty()
+                        ? $v->items->map(function ($line): string {
+                            $displayQty = $line->input_qty !== null ? (float) $line->input_qty : (float) $line->qty;
+                            $displayUnit = $line->inputUnit?->code ?? $line->item?->baseUnit?->code ?? '';
+
+                            return ($line->item?->name ?? 'Obat').' ('.rtrim(rtrim(number_format($displayQty, 2, ',', '.'), '0'), ',').' '.$displayUnit.')';
+                        })->implode(', ')
+                        : 'Tanpa obat',
+                    'handler_name' => $v->handler?->name ?? 'Sistem',
+                ])
+                ->all()
+            : [];
+
+        $visitsToday = $canViewVisits
+            ? PatientVisit::query()->whereDate('visit_date', $todayStr)->count()
+            : 0;
+        $visitsThisMonth = $canViewVisits
+            ? PatientVisit::query()->whereDate('visit_date', '>=', $today->copy()->startOfMonth()->toDateString())->count()
+            : 0;
 
         return Inertia::render('Dashboard/Index', [
             'metrics' => [

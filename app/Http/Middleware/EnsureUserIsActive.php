@@ -21,9 +21,17 @@ class EnsureUserIsActive
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
+            $message = 'Akun Anda telah dinonaktifkan. Silakan hubungi administrator.';
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => $message,
+                ], 403);
+            }
+
             return redirect()
                 ->route('login')
-                ->with('error', 'Akun Anda telah dinonaktifkan. Silakan hubungi administrator.');
+                ->with('error', $message);
         }
 
         return $next($request);

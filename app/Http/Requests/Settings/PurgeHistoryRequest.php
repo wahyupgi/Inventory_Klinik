@@ -22,6 +22,7 @@ class PurgeHistoryRequest extends FormRequest
             'include_transactions' => ['required', 'boolean'],
             'include_logs' => ['required', 'boolean'],
             'backup_confirmed' => ['accepted'],
+            'current_password' => ['required', 'current_password'],
         ];
     }
 
@@ -35,6 +36,8 @@ class PurgeHistoryRequest extends FormRequest
             'cutoff_date.date' => 'Format batas tanggal tidak valid.',
             'cutoff_date.before_or_equal' => 'Batas tanggal tidak boleh melebihi hari ini.',
             'backup_confirmed.accepted' => 'Harap centang konfirmasi bahwa backup laporan (PDF/Excel) sudah diunduh.',
+            'current_password.required' => 'Password akun saat ini wajib diisi untuk konfirmasi pembersihan.',
+            'current_password.current_password' => 'Password yang Anda masukkan tidak sesuai.',
         ];
     }
 

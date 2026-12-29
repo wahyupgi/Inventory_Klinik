@@ -394,15 +394,26 @@ class SettingsAndGlobalSearchTest extends TestCase
         ]);
         DB::table('audit_logs')->where('id', $oldAudit->id)->update(['created_at' => $oldDateTime]);
 
-        // Validation: backup_confirmed is required
+        // Validation: backup_confirmed and current_password are required
         $this->actingAs($this->nurse)
             ->post('/settings/maintenance/purge-history', [
                 'cutoff_date' => $cutoffDate,
                 'include_transactions' => true,
                 'include_logs' => true,
                 'backup_confirmed' => false,
+                'current_password' => 'wrong-password',
             ])
-            ->assertSessionHasErrors('backup_confirmed');
+            ->assertSessionHasErrors(['backup_confirmed', 'current_password']);
+
+        // Validation: missing current_password is rejected
+        $this->actingAs($this->nurse)
+            ->post('/settings/maintenance/purge-history', [
+                'cutoff_date' => $cutoffDate,
+                'include_transactions' => true,
+                'include_logs' => true,
+                'backup_confirmed' => true,
+            ])
+            ->assertSessionHasErrors('current_password');
 
         // Preview matches expected counts
         $this->actingAs($this->nurse)
@@ -425,6 +436,7 @@ class SettingsAndGlobalSearchTest extends TestCase
                 'include_transactions' => true,
                 'include_logs' => true,
                 'backup_confirmed' => true,
+                'current_password' => 'password',
             ])
             ->assertRedirect()
             ->assertSessionHas('success');
