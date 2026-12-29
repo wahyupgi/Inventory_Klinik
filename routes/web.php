@@ -10,6 +10,7 @@ use App\Http\Controllers\Inventory\ExpiryController;
 use App\Http\Controllers\Inventory\StockController;
 use App\Http\Controllers\Inventory\StockMovementController;
 use App\Http\Controllers\Master\CategoryController;
+use App\Http\Controllers\Master\ClinicSupplyController;
 use App\Http\Controllers\Master\ItemController;
 use App\Http\Controllers\Master\SupplierController;
 use App\Http\Controllers\Master\UnitController;
@@ -68,6 +69,16 @@ Route::middleware(['auth', 'active', 'idle.timeout'])->group(function (): void {
         Route::put('/warehouses/locations/{location}', [WarehouseController::class, 'updateLocation'])->name('warehouses.locations.update');
         Route::patch('/warehouses/locations/{location}/toggle-status', [WarehouseController::class, 'toggleLocationStatus'])->name('warehouses.locations.toggle-status');
         Route::delete('/warehouses/locations/{location}', [WarehouseController::class, 'destroyLocation'])->name('warehouses.locations.destroy');
+
+        Route::prefix('barang-klinik')->name('clinic-supplies.')->group(function (): void {
+            Route::get('/', [ClinicSupplyController::class, 'index'])->name('index');
+            Route::post('/masuk', [ClinicSupplyController::class, 'storeReceipt'])->name('receipts.store');
+            Route::put('/masuk/{goodsReceipt}', [ClinicSupplyController::class, 'updateReceipt'])->name('receipts.update');
+            Route::delete('/masuk/{goodsReceipt}', [ClinicSupplyController::class, 'destroyReceipt'])->name('receipts.destroy');
+            Route::post('/keluar', [ClinicSupplyController::class, 'storeIssue'])->name('issues.store');
+            Route::put('/keluar/{goodsIssue}', [ClinicSupplyController::class, 'updateIssue'])->name('issues.update');
+            Route::delete('/keluar/{goodsIssue}', [ClinicSupplyController::class, 'destroyIssue'])->name('issues.destroy');
+        });
     });
 
     Route::prefix('transactions')->name('transactions.')->group(function (): void {

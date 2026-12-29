@@ -482,6 +482,43 @@ export interface GoodsReceiptItemRecord {
     unit_cost: number | null;
 }
 
+export interface ClinicSupplySummary {
+    total_items: number;
+    total_stock_units: number;
+    low_stock_items: number;
+    month_in: number;
+    month_out: number;
+    total_in_records: number;
+    total_out_records: number;
+}
+
+export interface ClinicSupplyStockRecord extends StockOverviewRecord {
+    month_in: number;
+    month_out: number;
+}
+
+export interface ClinicSupplyHistoryRow {
+    uid: string;
+    direction: 'in' | 'out';
+    date: string | null;
+    document_id: number;
+    document_number: string;
+    item_id: number;
+    item_sku: string | null;
+    item_name: string;
+    base_unit_code: string | null;
+    input_qty: number;
+    input_unit_code: string | null;
+    conversion_factor: number;
+    base_qty: number;
+    qty_after: number | null;
+    label: string;
+    notes: string | null;
+    creator_name: string | null;
+    is_pure_clinic_supply: boolean;
+    document: GoodsReceiptRecord | GoodsIssueRecord;
+}
+
 export interface GoodsReceiptRecord {
     id: number;
     receipt_number: string;
@@ -500,6 +537,7 @@ export interface GoodsReceiptRecord {
     posted_at: string | null;
     items_count: number;
     total_value: number | null;
+    is_pure_clinic_supply?: boolean;
     items: GoodsReceiptItemRecord[];
 }
 
@@ -538,6 +576,7 @@ export interface GoodsIssueRecord {
     posted_by_name: string | null;
     posted_at: string | null;
     items_count: number;
+    is_pure_clinic_supply?: boolean;
     items: GoodsIssueItemRecord[];
 }
 

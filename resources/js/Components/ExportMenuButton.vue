@@ -39,6 +39,10 @@ const REPORT_LABELS: Record<string, string> = {
     low_stock: 'Daftar Ambil Stok',
     expiry: 'Peringatan Kadaluarsa',
     first_aid_kits: 'Kotak P3K',
+    clinic_supplies_in: 'Barang Klinik Masuk',
+    clinic_supplies_out: 'Barang Klinik Keluar',
+    clinic_supplies_stock: 'Stok Barang Klinik',
+    clinic_supplies_history: 'Riwayat Barang Klinik',
 };
 
 const MONTH_OPTIONS = [
@@ -93,6 +97,7 @@ const selectedPeriodRange = computed(() => {
 const periodHint = computed(() => {
     switch (props.reportType) {
         case 'stocks':
+        case 'clinic_supplies_stock':
             return 'Menampilkan rekap stok awal, masuk, keluar, dan stok akhir pada bulan tersebut.';
         case 'first_aid_kits':
             return 'Menampilkan kondisi isi kotak saat ini serta riwayat cek & isi ulang pada bulan tersebut.';

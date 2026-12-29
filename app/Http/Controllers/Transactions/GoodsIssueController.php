@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Transactions;
 use App\Enums\BatchStatus;
 use App\Enums\DocumentStatus;
 use App\Enums\IssueType;
+use App\Enums\ItemType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Transactions\ReverseTransactionRequest;
 use App\Http\Requests\Transactions\StoreGoodsIssueRequest;
@@ -51,6 +52,7 @@ class GoodsIssueController extends Controller
 
         $query = GoodsIssue::query()
             ->when($warehouse, fn ($q) => $q->where('warehouse_id', $warehouse->id))
+            ->whereHas('items.item', fn ($q) => $q->where('item_type', '!=', ItemType::CLINIC_SUPPLY->value))
             ->with([
                 'creator:id,name',
                 'poster:id,name',
@@ -174,6 +176,7 @@ class GoodsIssueController extends Controller
 
         $items = Item::query()
             ->active()
+            ->where('item_type', '!=', ItemType::CLINIC_SUPPLY->value)
             ->with([
                 'baseUnit:id,code,name,allow_decimal',
                 'unitConversions' => fn ($q) => $q->where('is_active', true)->with('fromUnit:id,code,name,allow_decimal'),

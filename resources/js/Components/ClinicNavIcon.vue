@@ -4,6 +4,7 @@ export type ClinicNavIconName =
     | 'visits'
     | 'master-data'
     | 'stocks'
+    | 'clinic-supplies'
     | 'restock'
     | 'usage'
     | 'p3k'
@@ -105,6 +106,30 @@ withDefaults(
             />
             <path d="M12 11.5V20.5" />
             <path d="M8.3 5.5L15.7 9.5" stroke-width="1.5" opacity="0.85" />
+        </svg>
+
+        <svg
+            v-else-if="name === 'clinic-supplies'"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+        >
+            <rect
+                x="4.2"
+                y="4.2"
+                width="15.6"
+                height="15.6"
+                rx="3"
+                fill="currentColor"
+                fill-opacity="0.16"
+            />
+            <path d="M4.2 10.5H19.8" />
+            <path d="M9.5 7.4H14.5" stroke-width="1.6" />
+            <path d="M12 13.4V17.4" stroke-width="1.75" />
+            <path d="M10 15.4H14" stroke-width="1.75" />
         </svg>
 
         <svg

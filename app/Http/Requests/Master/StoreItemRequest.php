@@ -30,6 +30,10 @@ class StoreItemRequest extends FormRequest
             }
         }
 
+        if ((string) $itemType === ItemType::CLINIC_SUPPLY->value && ($categoryId === null || $categoryId === '')) {
+            $categoryId = ItemCategory::ensureClinicSupplyCategory()->id;
+        }
+
         $sku = strtoupper(trim((string) $this->input('sku', '')));
         if ($sku === '' && $itemType !== null && ItemType::tryFrom((string) $itemType) !== null) {
             $sku = app(ItemService::class)->generateNextSku(ItemType::from((string) $itemType));
@@ -39,6 +43,7 @@ class StoreItemRequest extends FormRequest
             'sku' => $sku,
             'barcode' => ($barcode !== null && trim((string) $barcode) !== '') ? trim((string) $barcode) : null,
             'item_type' => $itemType,
+            'category_id' => $categoryId,
         ];
 
         if (! $this->has('track_batch')) {

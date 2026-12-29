@@ -5,6 +5,7 @@ namespace App\Services\Export;
 use App\Enums\BatchStatus;
 use App\Enums\DocumentStatus;
 use App\Enums\IssueType;
+use App\Enums\ItemType;
 use App\Models\FirstAidKit;
 use App\Models\FirstAidKitItem;
 use App\Models\GoodsIssue;
@@ -36,6 +37,10 @@ class ClinicReportBuilder
         'goods_issues',
         'first_aid_kits',
         'patient_visits',
+        'clinic_supplies_in',
+        'clinic_supplies_out',
+        'clinic_supplies_stock',
+        'clinic_supplies_history',
     ];
 
     /**
@@ -61,6 +66,10 @@ class ClinicReportBuilder
             'goods_issues' => $this->buildGoodsIssuesReport($request),
             'first_aid_kits' => $this->buildFirstAidKitsReport($request),
             'patient_visits' => $this->buildPatientVisitsReport($request),
+            'clinic_supplies_in' => $this->buildClinicSuppliesInReport($request),
+            'clinic_supplies_out' => $this->buildClinicSuppliesOutReport($request),
+            'clinic_supplies_stock' => $this->buildClinicSuppliesStockReport($request),
+            'clinic_supplies_history' => $this->buildClinicSuppliesHistoryReport($request),
         };
     }
 
@@ -93,6 +102,7 @@ class ClinicReportBuilder
 
         $query = Item::query()
             ->where('items.is_active', true)
+            ->where('items.item_type', '!=', ItemType::CLINIC_SUPPLY->value)
             ->select([
                 'items.*',
                 DB::raw('COALESCE(sb.total_stock, 0) as total_stock'),
@@ -262,7 +272,7 @@ class ClinicReportBuilder
             return [
                 'report_type' => 'stocks',
                 'title' => 'Laporan Daftar Stok Klinik',
-                'subtitle' => ($warehouse ? "Gudang: {$warehouse->name}" : 'Seluruh stok klinik aktif')." • Rekap stok awal, masuk, keluar, dan stok akhir bulan {$period['label']}",
+                'subtitle' => ($warehouse ? "Gudang: {$warehouse->name}" : 'Seluruh stok klinik aktif')." â€¢ Rekap stok awal, masuk, keluar, dan stok akhir bulan {$period['label']}",
                 'period_label' => $period['label'],
                 'file_prefix' => $this->appendPeriodToPrefix('laporan-stok-klinik', $period),
                 'orientation' => 'landscape',
@@ -353,6 +363,7 @@ class ClinicReportBuilder
 
         $items = Item::query()
             ->where('items.is_active', true)
+            ->where('items.item_type', '!=', ItemType::CLINIC_SUPPLY->value)
             ->select('items.*', DB::raw('COALESCE(sb.total_stock, 0) as total_stock'))
             ->leftJoinSub($stockSubquery, 'sb', 'sb.item_id', '=', 'items.id')
             ->with(['category:id,name', 'baseUnit:id,code'])
@@ -515,6 +526,7 @@ class ClinicReportBuilder
         $query = StockMovement::query()
             ->where('stock_movements.warehouse_id', $warehouseId)
             ->join('items', 'items.id', '=', 'stock_movements.item_id')
+            ->where('items.item_type', '!=', ItemType::CLINIC_SUPPLY->value)
             ->select('stock_movements.*')
             ->with(['item:id,name,base_unit_id', 'item.baseUnit:id,code', 'creator:id,name']);
 
@@ -608,9 +620,11 @@ class ClinicReportBuilder
 
         $query = GoodsReceipt::query()
             ->where('warehouse_id', $warehouseId)
+            ->whereHas('items.item', fn ($q) => $q->where('item_type', '!=', ItemType::CLINIC_SUPPLY->value))
             ->with([
                 'supplier:id,name',
                 'creator:id,name',
+                'items' => fn ($q) => $q->whereHas('item', fn ($iq) => $iq->where('item_type', '!=', ItemType::CLINIC_SUPPLY->value)),
                 'items.item:id,name,base_unit_id',
                 'items.item.baseUnit:id,code',
                 'items.inputUnit:id,code',
@@ -712,9 +726,11 @@ class ClinicReportBuilder
 
         $query = GoodsIssue::query()
             ->where('warehouse_id', $warehouseId)
+            ->whereHas('items.item', fn ($q) => $q->where('item_type', '!=', ItemType::CLINIC_SUPPLY->value))
             ->with([
                 'creator:id,name',
                 'firstAidKit:id,name',
+                'items' => fn ($q) => $q->whereHas('item', fn ($iq) => $iq->where('item_type', '!=', ItemType::CLINIC_SUPPLY->value)),
                 'items.item:id,name,base_unit_id',
                 'items.item.baseUnit:id,code',
                 'items.inputUnit:id,code',
@@ -936,7 +952,7 @@ class ClinicReportBuilder
                         $kit->code.' - '.$kit->name,
                         'Cek Rutin',
                         $insp->inspector?->name ?? '-',
-                        'Segel: '.($insp->seal_intact ? 'Utuh' : 'Rusak')." • Status: {$cond}",
+                        'Segel: '.($insp->seal_intact ? 'Utuh' : 'Rusak')." â€¢ Status: {$cond}",
                         $insp->notes ?: '-',
                     ],
                 ];
@@ -964,9 +980,9 @@ class ClinicReportBuilder
         $sortedHistoryRows = array_map(fn (array $entry) => $entry['row'], $historyRows);
 
         if ($singleKit) {
-            $subtitle = "Lokasi: {$singleKit->location} • PIC: ".($singleKit->pic_name ?: '-').' • Cek terakhir: '.$this->formatDate($singleKit->last_checked_at);
+            $subtitle = "Lokasi: {$singleKit->location} â€¢ PIC: ".($singleKit->pic_name ?: '-').' â€¢ Cek terakhir: '.$this->formatDate($singleKit->last_checked_at);
             if ($period !== null) {
-                $subtitle .= " • Riwayat cek & isi ulang bulan {$period['label']}";
+                $subtitle .= " â€¢ Riwayat cek & isi ulang bulan {$period['label']}";
             }
 
             return [
@@ -1133,6 +1149,666 @@ class ClinicReportBuilder
                     'name' => 'Kunjungan Pasien',
                     'title' => 'Rekap Kunjungan Pasien Klinik',
                     'columns' => ['No', 'Tanggal', 'Jam Masuk', 'Jam Keluar', 'No. Catatan', 'Nama Karyawan', 'NIK', 'Bagian', 'Keluhan', 'Obat Diberikan', 'Tindakan / Catatan', 'Petugas'],
+                    'rows' => $rows,
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildClinicSuppliesInReport(Request $request): array
+    {
+        $period = $this->resolveMonthPeriod($request);
+        [$dateFrom, $dateTo] = $this->resolveDateRange($request, $period);
+        $warehouse = Warehouse::defaultActive();
+        $warehouseId = $warehouse?->id ?? 0;
+        $search = trim((string) $request->input('search', ''));
+        $status = (string) $request->input('status', 'all');
+
+        $query = GoodsReceipt::query()
+            ->where('warehouse_id', $warehouseId)
+            ->whereHas('items.item', fn ($q) => $q->where('item_type', ItemType::CLINIC_SUPPLY->value))
+            ->with([
+                'supplier:id,name',
+                'creator:id,name',
+                'items' => fn ($q) => $q->whereHas('item', fn ($iq) => $iq->where('item_type', ItemType::CLINIC_SUPPLY->value)),
+                'items.item:id,name,item_type,base_unit_id',
+                'items.item.baseUnit:id,code',
+                'items.inputUnit:id,code',
+            ]);
+
+        if ($search !== '') {
+            $pattern = '%'.mb_strtolower($search).'%';
+            $query->where(function ($q) use ($pattern): void {
+                $q->whereRaw('LOWER(receipt_number) LIKE ?', [$pattern])
+                    ->orWhereRaw("LOWER(COALESCE(source_name, '')) LIKE ?", [$pattern])
+                    ->orWhereRaw("LOWER(COALESCE(notes, '')) LIKE ?", [$pattern])
+                    ->orWhereHas('items.item', fn ($iq) => $iq->whereRaw('LOWER(name) LIKE ?', [$pattern]));
+            });
+        }
+
+        if ($status !== 'all' && DocumentStatus::tryFrom($status) !== null) {
+            $query->where('status', $status);
+        }
+        if ($dateFrom !== '') {
+            $query->whereDate('receipt_date', '>=', $dateFrom);
+        }
+        if ($dateTo !== '') {
+            $query->whereDate('receipt_date', '<=', $dateTo);
+        }
+
+        $receipts = $query
+            ->orderByDesc('receipt_date')
+            ->orderByDesc('id')
+            ->get();
+
+        $rows = [];
+        $counter = 1;
+        $totalUnits = 0.0;
+
+        foreach ($receipts as $receipt) {
+            $statusLabel = match ($receipt->status) {
+                DocumentStatus::POSTED => 'Masuk',
+                DocumentStatus::REVERSED => 'Dibatalkan',
+                DocumentStatus::DRAFT => 'Draft',
+                default => $receipt->status->label(),
+            };
+            $source = $receipt->source_name ?: ($receipt->supplier?->name ?? 'Gudang Umum');
+
+            foreach ($receipt->items as $line) {
+                $qty = (float) $line->base_qty;
+                if ($receipt->status === DocumentStatus::POSTED) {
+                    $totalUnits += $qty;
+                }
+                $rows[] = [
+                    $counter++,
+                    $this->formatDate($receipt->receipt_date),
+                    $receipt->receipt_number,
+                    $source,
+                    $line->item?->name ?? 'Barang',
+                    $this->formatNumber($qty),
+                    $line->item?->baseUnit?->code ?? '-',
+                    $this->formatDate($line->expiry_date),
+                    $statusLabel,
+                    $receipt->creator?->name ?? '-',
+                    $receipt->notes ?: '-',
+                ];
+            }
+        }
+
+        return [
+            'report_type' => 'clinic_supplies_in',
+            'title' => 'Laporan Barang Masuk Klinik',
+            'subtitle' => 'Riwayat barang penunjang klinik yang masuk ke stok klinik',
+            'period_label' => $period['label'] ?? null,
+            'file_prefix' => $this->appendPeriodToPrefix('laporan-barang-klinik-masuk', $period),
+            'orientation' => 'landscape',
+            'summary' => [
+                ['label' => 'Jumlah Catatan', 'value' => (string) $receipts->count()],
+                ['label' => 'Total Baris Barang', 'value' => (string) count($rows)],
+                ['label' => 'Total Unit Masuk', 'value' => $this->formatNumber($totalUnits)],
+            ],
+            'sheets' => [
+                [
+                    'name' => 'Barang Masuk Klinik',
+                    'title' => 'Riwayat Barang Masuk Klinik',
+                    'columns' => ['No', 'Tanggal', 'No. Catatan', 'Asal / Sumber', 'Nama Barang', 'Jumlah', 'Satuan', 'Tgl Kadaluarsa', 'Status', 'Petugas', 'Catatan'],
+                    'rows' => $rows,
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildClinicSuppliesOutReport(Request $request): array
+    {
+        $period = $this->resolveMonthPeriod($request);
+        [$dateFrom, $dateTo] = $this->resolveDateRange($request, $period);
+        $warehouse = Warehouse::defaultActive();
+        $warehouseId = $warehouse?->id ?? 0;
+        $search = trim((string) $request->input('search', ''));
+        $issueType = (string) $request->input('issue_type', '');
+        $status = (string) $request->input('status', 'all');
+
+        $query = GoodsIssue::query()
+            ->where('warehouse_id', $warehouseId)
+            ->whereHas('items.item', fn ($q) => $q->where('item_type', ItemType::CLINIC_SUPPLY->value))
+            ->with([
+                'creator:id,name',
+                'firstAidKit:id,name',
+                'items' => fn ($q) => $q->whereHas('item', fn ($iq) => $iq->where('item_type', ItemType::CLINIC_SUPPLY->value)),
+                'items.item:id,name,item_type,base_unit_id',
+                'items.item.baseUnit:id,code',
+                'items.inputUnit:id,code',
+            ]);
+
+        if ($search !== '') {
+            $pattern = '%'.mb_strtolower($search).'%';
+            $query->where(function ($q) use ($pattern): void {
+                $q->whereRaw('LOWER(issue_number) LIKE ?', [$pattern])
+                    ->orWhereRaw("LOWER(COALESCE(recipient_unit, '')) LIKE ?", [$pattern])
+                    ->orWhereRaw("LOWER(COALESCE(notes, '')) LIKE ?", [$pattern])
+                    ->orWhereHas('items.item', fn ($iq) => $iq->whereRaw('LOWER(name) LIKE ?', [$pattern]));
+            });
+        }
+
+        if ($issueType !== '' && IssueType::tryFrom($issueType) !== null) {
+            $query->where('issue_type', $issueType);
+        }
+        if ($status !== 'all' && DocumentStatus::tryFrom($status) !== null) {
+            $query->where('status', $status);
+        }
+        if ($dateFrom !== '') {
+            $query->whereDate('issue_date', '>=', $dateFrom);
+        }
+        if ($dateTo !== '') {
+            $query->whereDate('issue_date', '<=', $dateTo);
+        }
+
+        $issues = $query
+            ->orderByDesc('issue_date')
+            ->orderByDesc('id')
+            ->get();
+
+        $rows = [];
+        $counter = 1;
+        $totalUnits = 0.0;
+
+        foreach ($issues as $issue) {
+            $statusLabel = match ($issue->status) {
+                DocumentStatus::POSTED => 'Tercatat',
+                DocumentStatus::REVERSED => 'Dibatalkan',
+                DocumentStatus::DRAFT => 'Draft',
+                default => $issue->status->label(),
+            };
+            $destination = $issue->recipient_unit ?: ($issue->firstAidKit?->name ?? '-');
+
+            foreach ($issue->items as $line) {
+                $qty = (float) $line->base_qty;
+                if ($issue->status === DocumentStatus::POSTED) {
+                    $totalUnits += $qty;
+                }
+                $rows[] = [
+                    $counter++,
+                    $this->formatDate($issue->issue_date),
+                    $issue->issue_number,
+                    $issue->issue_type->label(),
+                    $destination,
+                    $line->item?->name ?? 'Barang',
+                    $this->formatNumber($qty),
+                    $line->item?->baseUnit?->code ?? '-',
+                    $statusLabel,
+                    $issue->creator?->name ?? '-',
+                    $issue->notes ?: '-',
+                ];
+            }
+        }
+
+        return [
+            'report_type' => 'clinic_supplies_out',
+            'title' => 'Laporan Barang Keluar Klinik',
+            'subtitle' => 'Riwayat pemakaian, distribusi, dan barang rusak untuk barang penunjang klinik',
+            'period_label' => $period['label'] ?? null,
+            'file_prefix' => $this->appendPeriodToPrefix('laporan-barang-klinik-keluar', $period),
+            'orientation' => 'landscape',
+            'summary' => [
+                ['label' => 'Jumlah Catatan', 'value' => (string) $issues->count()],
+                ['label' => 'Total Baris Barang', 'value' => (string) count($rows)],
+                ['label' => 'Total Unit Keluar', 'value' => $this->formatNumber($totalUnits)],
+            ],
+            'sheets' => [
+                [
+                    'name' => 'Barang Keluar Klinik',
+                    'title' => 'Riwayat Barang Keluar Klinik',
+                    'columns' => ['No', 'Tanggal', 'No. Catatan', 'Keperluan', 'Tujuan / Keterangan', 'Nama Barang', 'Jumlah', 'Satuan', 'Status', 'Petugas', 'Catatan'],
+                    'rows' => $rows,
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildClinicSuppliesStockReport(Request $request): array
+    {
+        $warehouse = Warehouse::defaultActive();
+        $warehouseId = $warehouse?->id ?? 0;
+        $period = $this->resolveMonthPeriod($request);
+        $search = trim((string) $request->input('search', ''));
+        $stockStatus = (string) $request->input('stock_status', 'all');
+
+        $stockSubquery = StockBalance::query()
+            ->select('item_id', DB::raw('SUM(qty_on_hand) as total_stock'))
+            ->where('warehouse_id', $warehouseId)
+            ->groupBy('item_id');
+
+        $query = Item::query()
+            ->where('items.is_active', true)
+            ->where('items.item_type', ItemType::CLINIC_SUPPLY->value)
+            ->select([
+                'items.*',
+                DB::raw('COALESCE(sb.total_stock, 0) as total_stock'),
+            ])
+            ->leftJoinSub($stockSubquery, 'sb', 'sb.item_id', '=', 'items.id')
+            ->with(['category:id,name', 'baseUnit:id,code']);
+
+        if ($period !== null) {
+            $monthInSubquery = GoodsReceiptItem::query()
+                ->join('goods_receipts', 'goods_receipts.id', '=', 'goods_receipt_items.goods_receipt_id')
+                ->where('goods_receipts.warehouse_id', $warehouseId)
+                ->where('goods_receipts.status', DocumentStatus::POSTED->value)
+                ->whereDate('goods_receipts.receipt_date', '>=', $period['start_date'])
+                ->whereDate('goods_receipts.receipt_date', '<=', $period['end_date'])
+                ->select([
+                    'goods_receipt_items.item_id',
+                    DB::raw('COALESCE(SUM(goods_receipt_items.base_qty), 0) as month_in'),
+                ])
+                ->groupBy('goods_receipt_items.item_id');
+
+            $monthOutSubquery = GoodsIssueItem::query()
+                ->join('goods_issues', 'goods_issues.id', '=', 'goods_issue_items.goods_issue_id')
+                ->where('goods_issues.warehouse_id', $warehouseId)
+                ->where('goods_issues.status', DocumentStatus::POSTED->value)
+                ->whereDate('goods_issues.issue_date', '>=', $period['start_date'])
+                ->whereDate('goods_issues.issue_date', '<=', $period['end_date'])
+                ->select([
+                    'goods_issue_items.item_id',
+                    DB::raw('COALESCE(SUM(goods_issue_items.base_qty), 0) as month_out'),
+                ])
+                ->groupBy('goods_issue_items.item_id');
+
+            $afterInSubquery = GoodsReceiptItem::query()
+                ->join('goods_receipts', 'goods_receipts.id', '=', 'goods_receipt_items.goods_receipt_id')
+                ->where('goods_receipts.warehouse_id', $warehouseId)
+                ->where('goods_receipts.status', DocumentStatus::POSTED->value)
+                ->whereDate('goods_receipts.receipt_date', '>', $period['end_date'])
+                ->select([
+                    'goods_receipt_items.item_id',
+                    DB::raw('COALESCE(SUM(goods_receipt_items.base_qty), 0) as after_in'),
+                ])
+                ->groupBy('goods_receipt_items.item_id');
+
+            $afterOutSubquery = GoodsIssueItem::query()
+                ->join('goods_issues', 'goods_issues.id', '=', 'goods_issue_items.goods_issue_id')
+                ->where('goods_issues.warehouse_id', $warehouseId)
+                ->where('goods_issues.status', DocumentStatus::POSTED->value)
+                ->whereDate('goods_issues.issue_date', '>', $period['end_date'])
+                ->select([
+                    'goods_issue_items.item_id',
+                    DB::raw('COALESCE(SUM(goods_issue_items.base_qty), 0) as after_out'),
+                ])
+                ->groupBy('goods_issue_items.item_id');
+
+            $query->addSelect([
+                DB::raw('COALESCE(mi.month_in, 0) as month_in'),
+                DB::raw('COALESCE(mo.month_out, 0) as month_out'),
+                DB::raw('COALESCE(ai.after_in, 0) as after_in'),
+                DB::raw('COALESCE(ao.after_out, 0) as after_out'),
+            ])
+                ->leftJoinSub($monthInSubquery, 'mi', 'mi.item_id', '=', 'items.id')
+                ->leftJoinSub($monthOutSubquery, 'mo', 'mo.item_id', '=', 'items.id')
+                ->leftJoinSub($afterInSubquery, 'ai', 'ai.item_id', '=', 'items.id')
+                ->leftJoinSub($afterOutSubquery, 'ao', 'ao.item_id', '=', 'items.id');
+        }
+
+        if ($search !== '') {
+            $pattern = '%'.mb_strtolower($search).'%';
+            $query->where(function ($q) use ($pattern): void {
+                $q->whereRaw('LOWER(items.sku) LIKE ?', [$pattern])
+                    ->orWhereRaw('LOWER(items.name) LIKE ?', [$pattern]);
+            });
+        }
+
+        if ($period === null) {
+            match ($stockStatus) {
+                'available' => $query->whereRaw('COALESCE(sb.total_stock, 0) > 0'),
+                'needs_restock' => $query->where(function ($q): void {
+                    $q->whereRaw('COALESCE(sb.total_stock, 0) <= 0')
+                        ->orWhereRaw('items.min_stock > 0 AND COALESCE(sb.total_stock, 0) <= items.min_stock');
+                }),
+                default => null,
+            };
+        }
+
+        $items = $query->orderBy('items.name')->get();
+
+        if ($period !== null) {
+            $isCurrentOrFutureMonth = $period['end']->gte(today());
+            $computedItems = $items->map(function (Item $item) use ($isCurrentOrFutureMonth): array {
+                $currentStock = (float) ($item->getAttribute('total_stock') ?? 0);
+                $afterIn = (float) ($item->getAttribute('after_in') ?? 0);
+                $afterOut = (float) ($item->getAttribute('after_out') ?? 0);
+                $afterNet = $afterIn - $afterOut;
+                $monthIn = (float) ($item->getAttribute('month_in') ?? 0);
+                $monthOut = (float) ($item->getAttribute('month_out') ?? 0);
+                $closingStock = $isCurrentOrFutureMonth ? $currentStock : max(0.0, $currentStock - $afterNet);
+                $openingStock = max(0.0, $closingStock - $monthIn + $monthOut);
+
+                return [
+                    'item' => $item,
+                    'opening' => $openingStock,
+                    'in' => $monthIn,
+                    'out' => $monthOut,
+                    'closing' => $closingStock,
+                    'min' => (float) $item->min_stock,
+                ];
+            })->filter(function (array $entry) use ($stockStatus): bool {
+                $closing = $entry['closing'];
+                $min = $entry['min'];
+
+                return match ($stockStatus) {
+                    'available' => $closing > 0,
+                    'needs_restock' => $closing <= 0 || ($min > 0 && $closing <= $min),
+                    default => true,
+                };
+            })->values();
+
+            $lowCount = 0;
+            $totalMonthIn = 0.0;
+            $totalMonthOut = 0.0;
+
+            $rows = $computedItems->map(function (array $entry, int $idx) use (&$lowCount, &$totalMonthIn, &$totalMonthOut): array {
+                /** @var Item $item */
+                $item = $entry['item'];
+                $closing = $entry['closing'];
+                $min = $entry['min'];
+                $totalMonthIn += $entry['in'];
+                $totalMonthOut += $entry['out'];
+
+                if ($closing <= 0) {
+                    $status = 'Habis';
+                    $lowCount++;
+                } elseif ($min > 0 && $closing <= $min) {
+                    $status = 'Menipis';
+                    $lowCount++;
+                } else {
+                    $status = 'Aman';
+                }
+
+                return [
+                    $idx + 1,
+                    $item->sku,
+                    $item->name,
+                    $item->category?->name ?? 'Barang Klinik',
+                    $this->formatNumber($entry['opening']),
+                    $this->formatNumber($entry['in']),
+                    $this->formatNumber($entry['out']),
+                    $this->formatNumber($closing),
+                    $this->formatNumber($min),
+                    $item->baseUnit?->code ?? '-',
+                    $status,
+                ];
+            })->all();
+
+            return [
+                'report_type' => 'clinic_supplies_stock',
+                'title' => 'Laporan Stok Barang Klinik',
+                'subtitle' => "Rekap stok awal, masuk, keluar, dan stok akhir barang klinik bulan {$period['label']}",
+                'period_label' => $period['label'],
+                'file_prefix' => $this->appendPeriodToPrefix('laporan-stok-barang-klinik', $period),
+                'orientation' => 'landscape',
+                'summary' => [
+                    ['label' => 'Total Jenis Barang', 'value' => (string) $computedItems->count()],
+                    ['label' => 'Total Masuk', 'value' => '+'.$this->formatNumber($totalMonthIn)],
+                    ['label' => 'Total Keluar', 'value' => '-'.$this->formatNumber($totalMonthOut)],
+                    ['label' => 'Habis / Menipis', 'value' => (string) $lowCount],
+                ],
+                'sheets' => [
+                    [
+                        'name' => 'Stok Barang Klinik',
+                        'title' => "Rekap Stok Barang Klinik ({$period['label']})",
+                        'columns' => ['No', 'Kode', 'Nama Barang', 'Kategori', 'Stok Awal', 'Masuk', 'Keluar', 'Stok Akhir', 'Stok Min', 'Satuan', 'Status'],
+                        'rows' => $rows,
+                    ],
+                ],
+            ];
+        }
+
+        $lowCount = 0;
+        $totalUnits = 0.0;
+
+        $rows = $items->values()->map(function (Item $item, int $idx) use (&$lowCount, &$totalUnits): array {
+            $total = (float) ($item->getAttribute('total_stock') ?? 0);
+            $min = (float) $item->min_stock;
+            $totalUnits += $total;
+
+            if ($total <= 0) {
+                $status = 'Habis';
+                $lowCount++;
+            } elseif ($min > 0 && $total <= $min) {
+                $status = 'Menipis';
+                $lowCount++;
+            } else {
+                $status = 'Aman';
+            }
+
+            return [
+                $idx + 1,
+                $item->sku,
+                $item->name,
+                $item->category?->name ?? 'Barang Klinik',
+                $this->formatNumber($total),
+                $this->formatNumber($min),
+                $item->baseUnit?->code ?? '-',
+                $status,
+            ];
+        })->all();
+
+        return [
+            'report_type' => 'clinic_supplies_stock',
+            'title' => 'Laporan Stok Barang Klinik',
+            'subtitle' => $warehouse ? "Gudang: {$warehouse->name}" : 'Seluruh stok barang penunjang klinik',
+            'period_label' => null,
+            'file_prefix' => 'laporan-stok-barang-klinik',
+            'orientation' => 'landscape',
+            'summary' => [
+                ['label' => 'Total Jenis Barang', 'value' => (string) $items->count()],
+                ['label' => 'Total Unit Stok', 'value' => $this->formatNumber($totalUnits)],
+                ['label' => 'Habis / Menipis', 'value' => (string) $lowCount],
+            ],
+            'sheets' => [
+                [
+                    'name' => 'Stok Barang Klinik',
+                    'title' => 'Daftar Stok Barang Klinik',
+                    'columns' => ['No', 'Kode', 'Nama Barang', 'Kategori', 'Stok Tersedia', 'Stok Min', 'Satuan', 'Status'],
+                    'rows' => $rows,
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildClinicSuppliesHistoryReport(Request $request): array
+    {
+        $period = $this->resolveMonthPeriod($request);
+        [$dateFrom, $dateTo] = $this->resolveDateRange($request, $period);
+        $warehouse = Warehouse::defaultActive();
+        $warehouseId = $warehouse?->id ?? 0;
+        $search = trim((string) $request->input('search', ''));
+        $direction = (string) $request->input('direction', 'all');
+        $itemId = $request->input('item_id');
+        $itemIdFilter = ($itemId !== null && $itemId !== '' && is_numeric($itemId)) ? (int) $itemId : null;
+
+        $entries = [];
+
+        if ($direction !== 'out') {
+            $receiptsQuery = GoodsReceipt::query()
+                ->where('warehouse_id', $warehouseId)
+                ->where('status', DocumentStatus::POSTED->value)
+                ->whereHas('items.item', fn ($q) => $q->where('item_type', ItemType::CLINIC_SUPPLY->value))
+                ->with([
+                    'supplier:id,name',
+                    'creator:id,name',
+                    'items' => fn ($q) => $q->whereHas('item', fn ($iq) => $iq->where('item_type', ItemType::CLINIC_SUPPLY->value)),
+                    'items.item:id,sku,name,item_type,base_unit_id',
+                    'items.item.baseUnit:id,code',
+                    'items.inputUnit:id,code',
+                ]);
+
+            if ($dateFrom !== '') {
+                $receiptsQuery->whereDate('receipt_date', '>=', $dateFrom);
+            }
+            if ($dateTo !== '') {
+                $receiptsQuery->whereDate('receipt_date', '<=', $dateTo);
+            }
+
+            foreach ($receiptsQuery->get() as $receipt) {
+                $source = $receipt->source_name ?: ($receipt->supplier?->name ?? 'Gudang Umum');
+                foreach ($receipt->items as $line) {
+                    if ($itemIdFilter !== null && (int) $line->item_id !== $itemIdFilter) {
+                        continue;
+                    }
+                    $itemName = $line->item?->name ?? 'Barang';
+                    $itemSku = $line->item?->sku ?? '';
+                    if ($search !== '') {
+                        $haystack = mb_strtolower(implode(' ', [
+                            $receipt->receipt_number,
+                            $source,
+                            (string) ($receipt->notes ?? ''),
+                            $itemName,
+                            $itemSku,
+                        ]));
+                        if (! str_contains($haystack, mb_strtolower($search))) {
+                            continue;
+                        }
+                    }
+
+                    $entries[] = [
+                        'sort_date' => $receipt->receipt_date?->toDateString() ?? '',
+                        'sort_created' => $receipt->created_at?->getTimestamp() ?? 0,
+                        'sort_id' => $line->id,
+                        'direction' => 'in',
+                        'qty' => (float) $line->base_qty,
+                        'row' => [
+                            $this->formatDate($receipt->receipt_date),
+                            'Masuk',
+                            $receipt->receipt_number,
+                            $itemName,
+                            '+'.$this->formatNumber((float) $line->base_qty),
+                            $line->item?->baseUnit?->code ?? '-',
+                            $source,
+                            $receipt->creator?->name ?? '-',
+                            $receipt->notes ?: '-',
+                        ],
+                    ];
+                }
+            }
+        }
+
+        if ($direction !== 'in') {
+            $issuesQuery = GoodsIssue::query()
+                ->where('warehouse_id', $warehouseId)
+                ->where('status', DocumentStatus::POSTED->value)
+                ->whereHas('items.item', fn ($q) => $q->where('item_type', ItemType::CLINIC_SUPPLY->value))
+                ->with([
+                    'creator:id,name',
+                    'firstAidKit:id,name',
+                    'items' => fn ($q) => $q->whereHas('item', fn ($iq) => $iq->where('item_type', ItemType::CLINIC_SUPPLY->value)),
+                    'items.item:id,sku,name,item_type,base_unit_id',
+                    'items.item.baseUnit:id,code',
+                    'items.inputUnit:id,code',
+                ]);
+
+            if ($dateFrom !== '') {
+                $issuesQuery->whereDate('issue_date', '>=', $dateFrom);
+            }
+            if ($dateTo !== '') {
+                $issuesQuery->whereDate('issue_date', '<=', $dateTo);
+            }
+
+            foreach ($issuesQuery->get() as $issue) {
+                $destination = $issue->recipient_unit ?: ($issue->firstAidKit?->name ?? $issue->issue_type->label());
+                foreach ($issue->items as $line) {
+                    if ($itemIdFilter !== null && (int) $line->item_id !== $itemIdFilter) {
+                        continue;
+                    }
+                    $itemName = $line->item?->name ?? 'Barang';
+                    $itemSku = $line->item?->sku ?? '';
+                    if ($search !== '') {
+                        $haystack = mb_strtolower(implode(' ', [
+                            $issue->issue_number,
+                            $destination,
+                            $issue->issue_type->label(),
+                            (string) ($issue->notes ?? ''),
+                            $itemName,
+                            $itemSku,
+                        ]));
+                        if (! str_contains($haystack, mb_strtolower($search))) {
+                            continue;
+                        }
+                    }
+
+                    $entries[] = [
+                        'sort_date' => $issue->issue_date?->toDateString() ?? '',
+                        'sort_created' => $issue->created_at?->getTimestamp() ?? 0,
+                        'sort_id' => $line->id,
+                        'direction' => 'out',
+                        'qty' => (float) $line->base_qty,
+                        'row' => [
+                            $this->formatDate($issue->issue_date),
+                            'Keluar',
+                            $issue->issue_number,
+                            $itemName,
+                            '-'.$this->formatNumber((float) $line->base_qty),
+                            $line->item?->baseUnit?->code ?? '-',
+                            $destination,
+                            $issue->creator?->name ?? '-',
+                            $issue->notes ?: '-',
+                        ],
+                    ];
+                }
+            }
+        }
+
+        usort($entries, function (array $a, array $b): int {
+            $cmpDate = strcmp($b['sort_date'], $a['sort_date']);
+            if ($cmpDate !== 0) {
+                return $cmpDate;
+            }
+            $cmpCreated = $b['sort_created'] <=> $a['sort_created'];
+            if ($cmpCreated !== 0) {
+                return $cmpCreated;
+            }
+
+            return $b['sort_id'] <=> $a['sort_id'];
+        });
+
+        $totalIn = 0.0;
+        $totalOut = 0.0;
+        $rows = [];
+        foreach ($entries as $idx => $entry) {
+            if ($entry['direction'] === 'in') {
+                $totalIn += $entry['qty'];
+            } else {
+                $totalOut += $entry['qty'];
+            }
+            $rows[] = array_merge([$idx + 1], $entry['row']);
+        }
+
+        return [
+            'report_type' => 'clinic_supplies_history',
+            'title' => 'Laporan Riwayat Barang Masuk & Keluar Klinik',
+            'subtitle' => 'Buku keluar-masuk barang penunjang operasional klinik',
+            'period_label' => $period['label'] ?? null,
+            'file_prefix' => $this->appendPeriodToPrefix('riwayat-barang-klinik', $period),
+            'orientation' => 'landscape',
+            'summary' => [
+                ['label' => 'Total Catatan', 'value' => (string) count($rows)],
+                ['label' => 'Total Masuk', 'value' => '+'.$this->formatNumber($totalIn)],
+                ['label' => 'Total Keluar', 'value' => '-'.$this->formatNumber($totalOut)],
+            ],
+            'sheets' => [
+                [
+                    'name' => 'Riwayat Barang Klinik',
+                    'title' => 'Riwayat Barang Masuk & Keluar Klinik',
+                    'columns' => ['No', 'Tanggal', 'Jenis', 'No. Catatan', 'Nama Barang', 'Jumlah', 'Satuan', 'Keterangan / Tujuan', 'Petugas', 'Catatan'],
                     'rows' => $rows,
                 ],
             ],

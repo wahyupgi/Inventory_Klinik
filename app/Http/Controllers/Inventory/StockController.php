@@ -67,6 +67,7 @@ class StockController extends Controller
 
         $summaryRow = Item::query()
             ->where('items.is_active', true)
+            ->where('items.item_type', '!=', ItemType::CLINIC_SUPPLY->value)
             ->leftJoinSub($stockSubquery, 'sb', 'sb.item_id', '=', 'items.id')
             ->selectRaw(
                 'COUNT(items.id) as total_items, '.
@@ -87,6 +88,7 @@ class StockController extends Controller
 
         $query = Item::query()
             ->where('items.is_active', true)
+            ->where('items.item_type', '!=', ItemType::CLINIC_SUPPLY->value)
             ->select([
                 'items.*',
                 DB::raw('COALESCE(sb.total_stock, 0) as total_stock'),
@@ -276,6 +278,7 @@ class StockController extends Controller
 
         $lowStockSuggestions = Item::query()
             ->where('items.is_active', true)
+            ->where('items.item_type', '!=', ItemType::CLINIC_SUPPLY->value)
             ->select('items.*', DB::raw('COALESCE(sb.total_stock, 0) as total_stock'))
             ->leftJoinSub($stockSubquery, 'sb', 'sb.item_id', '=', 'items.id')
             ->with('baseUnit:id,code')
@@ -344,6 +347,7 @@ class StockController extends Controller
         $recentMovements = $warehouseId
             ? StockMovement::query()
                 ->where('warehouse_id', $warehouseId)
+                ->whereHas('item', fn ($q) => $q->where('item_type', '!=', ItemType::CLINIC_SUPPLY->value))
                 ->with(['item:id,name,base_unit_id', 'item.baseUnit:id,code', 'creator:id,name'])
                 ->orderByDesc('moved_at')
                 ->orderByDesc('id')
@@ -365,10 +369,15 @@ class StockController extends Controller
                 ->all()
             : [];
 
+        $categories = collect(ItemCategory::activeOptionsCached())
+            ->filter(fn (array $cat): bool => $cat['item_type'] !== ItemType::CLINIC_SUPPLY->value)
+            ->values()
+            ->all();
+
         return Inertia::render('Inventory/Stocks/Index', [
             'stocks' => $stocks,
             'summary' => $summary,
-            'categories' => ItemCategory::activeOptionsCached(),
+            'categories' => $categories,
             'units' => Unit::activeOptionsCached(),
             'lowStockSuggestions' => $lowStockSuggestions,
             'expiryAlerts' => $expiryAlerts,

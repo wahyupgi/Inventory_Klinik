@@ -45,7 +45,7 @@ function isNavGroup(entry: NavEntry): entry is NavGroupItem {
 }
 
 const MASTER_DATA_KEY = 'master-data';
-const MASTER_DATA_CHILD_KEYS = new Set(['stocks', 'restock', 'usage']);
+const MASTER_DATA_CHILD_KEYS = new Set(['stocks', 'restock', 'usage', 'clinic-supplies']);
 
 const page = usePage<SharedPageProps>();
 const { isDark, antdThemeConfig, toggleTheme } = useTheme();
@@ -93,6 +93,13 @@ const navItems = computed<NavEntry[]>(() => {
             label: 'Pemakaian Klinik',
             icon: 'usage',
             allowed: can('goods_issues.view'),
+        },
+        {
+            key: 'clinic-supplies',
+            routeName: 'master.clinic-supplies.index',
+            label: 'Barang Klinik',
+            icon: 'clinic-supplies',
+            allowed: can('stocks.view') || can('goods_receipts.view') || can('goods_issues.view'),
         },
     ];
 
@@ -168,6 +175,7 @@ function resolveKeyFromComponent(component: string | undefined): string | null {
     if (!component) return null;
     if (component.startsWith('Dashboard/')) return 'dashboard';
     if (component.startsWith('Clinic/PatientVisits/')) return 'visits';
+    if (component.startsWith('Master/ClinicSupplies/')) return 'clinic-supplies';
     if (component.startsWith('Inventory/') || component.startsWith('Master/')) return 'stocks';
     if (component.startsWith('Transactions/GoodsReceipts/')) return 'restock';
     if (component.startsWith('Transactions/GoodsIssues/')) return 'usage';
@@ -180,6 +188,7 @@ function resolveKeyFromComponent(component: string | undefined): string | null {
 function resolveKeyFromPath(rawUrl: string): string {
     const clean = rawUrl.split('?')[0].split('#')[0];
     if (clean.includes('/kunjungan-pasien')) return 'visits';
+    if (clean.includes('/master/barang-klinik')) return 'clinic-supplies';
     if (clean.includes('/inventory/') || clean.includes('/master/')) return 'stocks';
     if (clean.includes('/transactions/goods-receipts')) return 'restock';
     if (clean.includes('/transactions/goods-issues')) return 'usage';
@@ -326,6 +335,7 @@ const routeKeyMap: Record<string, string> = {
     dashboard: 'dashboard',
     'patient-visits.index': 'visits',
     'inventory.stocks.index': 'stocks',
+    'master.clinic-supplies.index': 'clinic-supplies',
     'transactions.goods-receipts.index': 'restock',
     'transactions.goods-issues.index': 'usage',
     'first-aid-kits.index': 'p3k',
@@ -363,6 +373,10 @@ async function runSequentialWarmup(): Promise<void> {
         { name: 'inventory.stocks.index', allowed: can('stocks.view') },
         { name: 'transactions.goods-receipts.index', allowed: can('goods_receipts.view') },
         { name: 'transactions.goods-issues.index', allowed: can('goods_issues.view') },
+        {
+            name: 'master.clinic-supplies.index',
+            allowed: can('stocks.view') || can('goods_receipts.view') || can('goods_issues.view'),
+        },
         { name: 'first-aid-kits.index', allowed: can('first_aid_kits.view') },
         { name: 'settings.edit', allowed: can('settings.view') },
     ];

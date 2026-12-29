@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Transactions;
 
 use App\Enums\DocumentStatus;
+use App\Enums\ItemType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Transactions\ReverseTransactionRequest;
 use App\Http\Requests\Transactions\StoreGoodsReceiptRequest;
@@ -53,6 +54,7 @@ class GoodsReceiptController extends Controller
 
         $query = GoodsReceipt::query()
             ->when($warehouse, fn ($q) => $q->where('warehouse_id', $warehouse->id))
+            ->whereHas('items.item', fn ($q) => $q->where('item_type', '!=', ItemType::CLINIC_SUPPLY->value))
             ->with([
                 'supplier:id,code,name',
                 'creator:id,name',
@@ -158,6 +160,7 @@ class GoodsReceiptController extends Controller
 
         $items = Item::query()
             ->active()
+            ->where('item_type', '!=', ItemType::CLINIC_SUPPLY->value)
             ->with([
                 'baseUnit:id,code,name,allow_decimal',
                 'unitConversions' => fn ($q) => $q->where('is_active', true)->with('fromUnit:id,code,name,allow_decimal'),

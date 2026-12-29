@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Search;
 
+use App\Enums\ItemType;
 use App\Http\Controllers\Controller;
 use App\Models\FirstAidKit;
 use App\Models\GoodsIssue;
@@ -53,7 +54,9 @@ class GlobalSearchController extends Controller
                     'sku' => $item->sku,
                     'name' => $item->name,
                     'subtitle' => trim(($item->category?->name ?? '').' • '.($item->baseUnit?->code ?? '')),
-                    'url' => route('inventory.stocks.index', ['search' => $item->sku]),
+                    'url' => $item->item_type === ItemType::CLINIC_SUPPLY
+                        ? route('master.clinic-supplies.index', ['tab' => 'stocks', 'search' => $item->sku])
+                        : route('inventory.stocks.index', ['search' => $item->sku]),
                 ])
                 ->all()
             : [];

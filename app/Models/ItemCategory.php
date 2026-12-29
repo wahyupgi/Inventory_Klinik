@@ -82,6 +82,39 @@ class ItemCategory extends Model
         Cache::forget(self::PARENT_OPTIONS_CACHE_KEY);
     }
 
+    public static function ensureClinicSupplyCategory(): self
+    {
+        $existing = static::query()
+            ->where('item_type', ItemType::CLINIC_SUPPLY->value)
+            ->where('is_active', true)
+            ->orderByRaw("CASE WHEN code = 'CAT-KLINIK' THEN 0 ELSE 1 END")
+            ->orderBy('id')
+            ->first();
+
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        $category = static::query()->where('code', 'CAT-KLINIK')->first();
+        if ($category !== null) {
+            $category->forceFill([
+                'item_type' => ItemType::CLINIC_SUPPLY->value,
+                'is_active' => true,
+            ])->save();
+
+            return $category;
+        }
+
+        return static::query()->create([
+            'parent_id' => null,
+            'code' => 'CAT-KLINIK',
+            'name' => 'Barang Klinik',
+            'item_type' => ItemType::CLINIC_SUPPLY->value,
+            'description' => 'Perlengkapan dan barang penunjang operasional klinik (tisu, sabun, sprei bed, kantong sampah medis, ATK klinik, dll).',
+            'is_active' => true,
+        ]);
+    }
+
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('is_active', true);

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\FirstAid;
 
 use App\Enums\BatchStatus;
+use App\Enums\ItemType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\FirstAid\StoreFirstAidInspectionRequest;
 use App\Http\Requests\FirstAid\StoreFirstAidKitRequest;
@@ -196,6 +197,7 @@ class FirstAidKitController extends Controller
 
         $availableItems = Item::query()
             ->active()
+            ->where('item_type', '!=', ItemType::CLINIC_SUPPLY->value)
             ->with('baseUnit:id,code,name')
             ->orderBy('name')
             ->get()

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Clinic;
 
 use App\Enums\BatchStatus;
+use App\Enums\ItemType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Clinic\StorePatientVisitRequest;
 use App\Http\Requests\Clinic\UpdatePatientVisitRequest;
@@ -167,6 +168,7 @@ class PatientVisitController extends Controller
 
         $availableItems = Item::query()
             ->active()
+            ->where('item_type', '!=', ItemType::CLINIC_SUPPLY->value)
             ->with([
                 'baseUnit:id,code,name,allow_decimal',
                 'unitConversions' => fn ($q) => $q->where('is_active', true)->with('fromUnit:id,code,name,allow_decimal'),
