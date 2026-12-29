@@ -107,12 +107,17 @@ class PatientVisitController extends Controller
 
         $todayStr = today()->toDateString();
         $monthStartStr = today()->startOfMonth()->toDateString();
+        $monthEndStr = today()->endOfMonth()->toDateString();
 
         $summary = [
             'today_count' => PatientVisit::query()->whereDate('visit_date', $todayStr)->count(),
-            'month_count' => PatientVisit::query()->whereDate('visit_date', '>=', $monthStartStr)->count(),
+            'month_count' => PatientVisit::query()
+                ->whereDate('visit_date', '>=', $monthStartStr)
+                ->whereDate('visit_date', '<=', $monthEndStr)
+                ->count(),
             'with_medicine_count' => PatientVisit::query()
                 ->whereDate('visit_date', '>=', $monthStartStr)
+                ->whereDate('visit_date', '<=', $monthEndStr)
                 ->whereHas('items')
                 ->count(),
         ];

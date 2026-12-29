@@ -80,7 +80,10 @@ function kitBadge(kit: FirstAidKitRecord): { label: string; color: string } {
     if (!kit.is_active) return { label: 'Nonaktif', color: 'default' };
     if (kit.last_condition === 'damaged') return { label: 'Kotak Rusak', color: 'error' };
     if (kit.needs_refill || kit.shortage_count > 0) {
-        return { label: `Perlu Isi Ulang (${kit.shortage_count})`, color: 'warning' };
+        return {
+            label: kit.shortage_count > 0 ? `Perlu Isi Ulang (${kit.shortage_count})` : 'Perlu Isi Ulang',
+            color: 'warning',
+        };
     }
     if (kit.is_overdue) return { label: 'Waktunya Cek', color: 'orange' };
     return { label: 'Lengkap & Aman', color: 'success' };

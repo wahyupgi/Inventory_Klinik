@@ -423,7 +423,6 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
         </div>
 
         <a-table
-            v-if="props.receipts.data.length > 0"
             :columns="columns"
             :data-source="props.receipts.data"
             row-key="id"
@@ -434,6 +433,7 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
                 pageSize: props.receipts.per_page,
                 total: props.receipts.total,
                 showSizeChanger: false,
+                hideOnSinglePage: true,
             }"
             @change="handleTableChange"
         >
@@ -466,13 +466,14 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
                     </ActionIconButton>
                 </template>
             </template>
+            <template #emptyText>
+                <EmptyState
+                    compact
+                    title="Belum ada catatan ambil stok"
+                    description="Klik 'Catat Ambil Stok' saat mengambil obat atau barang dari gudang / pengadaan."
+                />
+            </template>
         </a-table>
-
-        <EmptyState
-            v-else
-            title="Belum ada catatan ambil stok"
-            description="Klik 'Catat Ambil Stok' saat mengambil obat atau barang dari gudang / pengadaan."
-        />
     </a-card>
 
     <!-- Create / Edit Stock-In Drawer -->

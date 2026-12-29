@@ -3,7 +3,6 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import { message } from 'ant-design-vue';
 import idID from 'ant-design-vue/es/locale/id_ID';
-import dayjs, { type Dayjs } from 'dayjs';
 import {
     ClockCircleOutlined,
     CloseOutlined,
@@ -66,8 +65,6 @@ const collapsed = ref<boolean>(Boolean(page.props.auth?.user?.preferences?.sideb
 const navDrawerOpen = ref<boolean>(false);
 const searchOpen = ref<boolean>(false);
 const profileMenuOpen = ref<boolean>(false);
-const kpiPickerOpen = ref<boolean>(false);
-let kpiPickerCloseTimer: ReturnType<typeof setTimeout> | null = null;
 
 const navDrawerWidth = computed(() => Math.min(280, Math.round(viewportWidth.value * 0.85)));
 
@@ -253,60 +250,8 @@ const userInitials = computed(() => {
         .join('');
 });
 
-const kpiPeriodValue = computed<Dayjs>(() => {
-    const raw = user.value?.preferences?.kpi_period;
-    const parsed = raw ? dayjs(`${raw}-01`, 'YYYY-MM-DD') : dayjs();
-    return parsed.isValid() ? parsed : dayjs();
-});
-
-function isDisabledKpiMonth(current: Dayjs): boolean {
-    const year = current.year();
-    return year < 2020 || year > dayjs().year() + 1;
-}
-
-function handleKpiPickerOpenChange(open: boolean): void {
-    if (kpiPickerCloseTimer) {
-        clearTimeout(kpiPickerCloseTimer);
-        kpiPickerCloseTimer = null;
-    }
-    if (open) {
-        kpiPickerOpen.value = true;
-    } else {
-        kpiPickerCloseTimer = setTimeout(() => {
-            kpiPickerOpen.value = false;
-            kpiPickerCloseTimer = null;
-        }, 150);
-    }
-}
-
 function handleProfileMenuOpenChange(nextOpen: boolean): void {
-    if (!nextOpen && kpiPickerOpen.value) {
-        return;
-    }
     profileMenuOpen.value = nextOpen;
-}
-
-function handleKpiPeriodChange(value: Dayjs | string | null): void {
-    if (!value) return;
-    const parsed = dayjs.isDayjs(value) ? value : dayjs(value);
-    if (!parsed.isValid()) return;
-
-    if (kpiPickerCloseTimer) {
-        clearTimeout(kpiPickerCloseTimer);
-        kpiPickerCloseTimer = null;
-    }
-    kpiPickerOpen.value = false;
-    profileMenuOpen.value = false;
-    navDrawerOpen.value = false;
-
-    router.patch(
-        route('profile.preferences'),
-        { kpi_period: parsed.format('YYYY-MM') },
-        {
-            preserveScroll: true,
-            preserveState: true,
-        }
-    );
 }
 
 function openProfileFromDropdown(): void {
@@ -434,7 +379,6 @@ onMounted(() => {
 onUnmounted(() => {
     warmupCancelled = true;
     if (warmupTimer) clearTimeout(warmupTimer);
-    if (kpiPickerCloseTimer) clearTimeout(kpiPickerCloseTimer);
     cancelScheduledPrefetch();
     window.removeEventListener('keydown', handleKeydown);
     if (removeStartListener) {
@@ -667,22 +611,6 @@ function handleLogout(): void {
                                 </div>
                             </div>
                         </div>
-                        <div v-if="can('dashboard.view')" class="mb-2.5">
-                            <div class="mb-1 text-[11px] font-medium text-sky-100/80 dark:text-slate-300/80">
-                                Periode KPI
-                            </div>
-                            <a-date-picker
-                                :value="kpiPeriodValue"
-                                picker="month"
-                                format="MMMM YYYY"
-                                size="small"
-                                :allow-clear="false"
-                                :input-read-only="true"
-                                :disabled-date="isDisabledKpiMonth"
-                                class="w-full"
-                                @change="handleKpiPeriodChange"
-                            />
-                        </div>
                         <div class="grid grid-cols-2 gap-2">
                             <a-button
                                 size="small"
@@ -799,29 +727,6 @@ function handleLogout(): void {
                                             {{ user?.job_title || primaryRole }}
                                         </div>
                                     </div>
-
-                                    <template v-if="can('dashboard.view')">
-                                        <div
-                                            class="border-t"
-                                            :class="isDark ? 'border-slate-800' : 'border-slate-100'"
-                                        />
-                                        <div class="px-4 py-3" @click.stop>
-                                            <div class="mb-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-                                                Periode KPI
-                                            </div>
-                                            <a-date-picker
-                                                :value="kpiPeriodValue"
-                                                picker="month"
-                                                format="MMMM YYYY"
-                                                :allow-clear="false"
-                                                :input-read-only="true"
-                                                :disabled-date="isDisabledKpiMonth"
-                                                class="w-full"
-                                                @open-change="handleKpiPickerOpenChange"
-                                                @change="handleKpiPeriodChange"
-                                            />
-                                        </div>
-                                    </template>
 
                                     <div
                                         class="border-t"

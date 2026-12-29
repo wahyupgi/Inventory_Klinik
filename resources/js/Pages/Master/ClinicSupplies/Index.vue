@@ -1000,7 +1000,6 @@ function confirmForceDeleteItem(): void {
                 </div>
 
                 <a-table
-                    v-if="props.supplyStocks.data.length > 0"
                     :columns="stockColumns"
                     :data-source="props.supplyStocks.data"
                     row-key="id"
@@ -1011,6 +1010,7 @@ function confirmForceDeleteItem(): void {
                         pageSize: props.supplyStocks.per_page,
                         total: props.supplyStocks.total,
                         showSizeChanger: false,
+                        hideOnSinglePage: true,
                         showTotal: (t: number) => `${t} barang`,
                     }"
                     @change="handleStockTableChange"
@@ -1091,20 +1091,21 @@ function confirmForceDeleteItem(): void {
                             </ActionIconButton>
                         </template>
                     </template>
-                </a-table>
-
-                <EmptyState
-                    v-else
-                    title="Belum ada barang klinik"
-                    description="Tambahkan barang penunjang klinik seperti Salonpas, Freshcare, tisu, sabun cuci tangan, sprei bed, atau kantong sampah medis."
-                >
-                    <template #action>
-                        <a-button v-if="can('items.create')" type="primary" @click="openCreateItem">
-                            <template #icon><PlusOutlined /></template>
-                            Tambah Barang Klinik
-                        </a-button>
+                    <template #emptyText>
+                        <EmptyState
+                            compact
+                            title="Belum ada barang klinik"
+                            description="Tambahkan barang penunjang klinik seperti Salonpas, Freshcare, tisu, sabun cuci tangan, sprei bed, atau kantong sampah medis."
+                        >
+                            <template #action>
+                                <a-button v-if="can('items.create')" type="primary" @click="openCreateItem">
+                                    <template #icon><PlusOutlined /></template>
+                                    Tambah Barang Klinik
+                                </a-button>
+                            </template>
+                        </EmptyState>
                     </template>
-                </EmptyState>
+                </a-table>
             </a-tab-pane>
 
             <!-- Tab 2: Riwayat Masuk & Keluar (Unified Book) -->
@@ -1151,7 +1152,6 @@ function confirmForceDeleteItem(): void {
                 </div>
 
                 <a-table
-                    v-if="props.history.data.length > 0"
                     :columns="historyColumns"
                     :data-source="props.history.data"
                     row-key="uid"
@@ -1162,6 +1162,7 @@ function confirmForceDeleteItem(): void {
                         pageSize: props.history.per_page,
                         total: props.history.total,
                         showSizeChanger: false,
+                        hideOnSinglePage: true,
                         showTotal: (t: number) => `${t} catatan`,
                     }"
                     @change="handleHistoryTableChange"
@@ -1226,30 +1227,31 @@ function confirmForceDeleteItem(): void {
                             </ActionIconButton>
                         </template>
                     </template>
-                </a-table>
-
-                <EmptyState
-                    v-else
-                    title="Belum ada riwayat masuk atau keluar"
-                    description="Catat barang masuk atau barang keluar agar pergerakan stok barang klinik tercatat di sini."
-                >
-                    <template #action>
-                        <div class="flex flex-wrap justify-center gap-2">
-                            <a-button v-if="canRecordIn && props.supplyItems.length > 0" type="primary" @click="openCreateReceipt()">
-                                <template #icon><ClinicNavIcon name="restock" size="sm" /></template>
-                                Catat Masuk
-                            </a-button>
-                            <a-button v-if="canRecordOut && props.supplyItems.length > 0" @click="openCreateIssue()">
-                                <template #icon><ClinicNavIcon name="usage" size="sm" /></template>
-                                Catat Keluar
-                            </a-button>
-                            <a-button v-if="props.supplyItems.length === 0 && can('items.create')" type="primary" @click="openCreateItem">
-                                <template #icon><PlusOutlined /></template>
-                                Tambah Barang Klinik
-                            </a-button>
-                        </div>
+                    <template #emptyText>
+                        <EmptyState
+                            compact
+                            title="Belum ada riwayat masuk atau keluar"
+                            description="Catat barang masuk atau barang keluar agar pergerakan stok barang klinik tercatat di sini."
+                        >
+                            <template #action>
+                                <div class="flex flex-wrap justify-center gap-2">
+                                    <a-button v-if="canRecordIn && props.supplyItems.length > 0" type="primary" @click="openCreateReceipt()">
+                                        <template #icon><ClinicNavIcon name="restock" size="sm" /></template>
+                                        Catat Masuk
+                                    </a-button>
+                                    <a-button v-if="canRecordOut && props.supplyItems.length > 0" @click="openCreateIssue()">
+                                        <template #icon><ClinicNavIcon name="usage" size="sm" /></template>
+                                        Catat Keluar
+                                    </a-button>
+                                    <a-button v-if="props.supplyItems.length === 0 && can('items.create')" type="primary" @click="openCreateItem">
+                                        <template #icon><PlusOutlined /></template>
+                                        Tambah Barang Klinik
+                                    </a-button>
+                                </div>
+                            </template>
+                        </EmptyState>
                     </template>
-                </EmptyState>
+                </a-table>
             </a-tab-pane>
         </a-tabs>
     </a-card>

@@ -445,6 +445,7 @@ html.theme-transitioning *::after {
     --app-table-header-hover-bg: #054c7a;
     --app-table-header-color: #ffffff;
     --app-table-header-split: rgba(255, 255, 255, 0.25);
+    --app-table-border: #e2e8f0;
 }
 
 html.dark {
@@ -469,6 +470,7 @@ html.dark {
     --app-table-header-hover-bg: #064773;
     --app-table-header-color: #f8fafc;
     --app-table-header-split: rgba(255, 255, 255, 0.2);
+    --app-table-border: #334155;
 }
 
 /* Global semi-bold typography baseline for Ant Design Vue components */
@@ -626,7 +628,23 @@ span.ant-tag.ant-tag-pink {
     border-color: transparent;
 }
 
-/* Solid blue style for Ant Design table headers */
+/* Solid blue style & full borders for Ant Design tables */
+.ant-table-wrapper .ant-table .ant-table-container {
+    border: 1px solid var(--app-table-border);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.ant-table-wrapper .ant-table .ant-table-thead > tr:first-child > th:first-child,
+.ant-table-wrapper .ant-table .ant-table-thead > tr:first-child > td:first-child {
+    border-start-start-radius: 0;
+}
+
+.ant-table-wrapper .ant-table .ant-table-thead > tr:first-child > th:last-child,
+.ant-table-wrapper .ant-table .ant-table-thead > tr:first-child > td:last-child {
+    border-start-end-radius: 0;
+}
+
 .ant-table-wrapper .ant-table .ant-table-thead > tr > th,
 .ant-table-wrapper .ant-table .ant-table-thead > tr > td {
     color: var(--app-table-header-color);
@@ -636,6 +654,11 @@ span.ant-tag.ant-tag-pink {
 
 .ant-table-wrapper .ant-table .ant-table-thead > tr > th:not(:last-child):not(.ant-table-selection-column):not(.ant-table-row-expand-icon-cell):not([colspan])::before {
     background-color: var(--app-table-header-split);
+}
+
+.ant-table-wrapper .ant-table .ant-table-tbody > tr:last-child > td,
+.ant-table-wrapper .ant-table .ant-table-tbody > tr.ant-table-placeholder > td {
+    border-bottom: 0;
 }
 
 .ant-table-wrapper .ant-table .ant-table-thead > tr > th.ant-table-column-has-sorters:hover,

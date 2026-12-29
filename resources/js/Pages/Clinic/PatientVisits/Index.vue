@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import type { TableProps } from 'ant-design-vue';
 import dayjs from 'dayjs';
@@ -237,6 +237,17 @@ function openCreate(): void {
     drawerOpen.value = true;
 }
 
+onMounted(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('action') === 'create' && can('patient_visits.manage')) {
+        openCreate();
+        params.delete('action');
+        const nextQuery = params.toString();
+        const nextUrl = nextQuery ? `${window.location.pathname}?${nextQuery}` : window.location.pathname;
+        window.history.replaceState({}, '', nextUrl);
+    }
+});
+
 function openDetail(record: PatientVisitRecord): void {
     selected.value = record;
     detailDrawerOpen.value = true;
@@ -455,7 +466,6 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
         </div>
 
         <a-table
-            v-if="props.visits.data.length > 0"
             :columns="columns"
             :data-source="props.visits.data"
             row-key="id"
@@ -466,6 +476,7 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
                 pageSize: props.visits.per_page,
                 total: props.visits.total,
                 showSizeChanger: false,
+                hideOnSinglePage: true,
             }"
             @change="handleTableChange"
         >
@@ -540,13 +551,14 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
                     </div>
                 </template>
             </template>
+            <template #emptyText>
+                <EmptyState
+                    compact
+                    title="Belum ada kunjungan pasien"
+                    description="Klik 'Catat Kunjungan' ketika ada karyawan sakit yang datang ke klinik."
+                />
+            </template>
         </a-table>
-
-        <EmptyState
-            v-else
-            title="Belum ada kunjungan pasien"
-            description="Klik 'Catat Kunjungan' ketika ada karyawan sakit yang datang ke klinik."
-        />
     </a-card>
 
     <!-- Create / Edit Drawer -->
@@ -808,7 +820,6 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
 
             <div class="mb-2 text-sm font-semibold">Obat / BMHP Diberikan</div>
             <a-table
-                v-if="selected.items.length > 0"
                 :data-source="selected.items"
                 :pagination="{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }"
                 row-key="id"
@@ -831,10 +842,14 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
                         {{ record.dosage_notes || '-' }}
                     </template>
                 </template>
+                <template #emptyText>
+                    <EmptyState
+                        compact
+                        title="Tanpa pemberian obat"
+                        description="Tidak ada obat yang diberikan pada kunjungan ini."
+                    />
+                </template>
             </a-table>
-            <div v-else class="text-xs text-slate-500">
-                Tidak ada obat yang diberikan pada kunjungan ini.
-            </div>
         </template>
 
         <template v-if="selected" #footer>

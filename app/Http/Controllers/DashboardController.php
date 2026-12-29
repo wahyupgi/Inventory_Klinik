@@ -6,7 +6,6 @@ use App\Enums\BatchStatus;
 use App\Enums\DocumentStatus;
 use App\Enums\IssueType;
 use App\Enums\ItemType;
-use App\Models\AuditLog;
 use App\Models\FirstAidKit;
 use App\Models\FirstAidKitInspection;
 use App\Models\FirstAidKitItem;
@@ -16,7 +15,6 @@ use App\Models\Item;
 use App\Models\ItemBatch;
 use App\Models\PatientVisit;
 use App\Models\StockBalance;
-use App\Models\StorageLocation;
 use App\Models\SystemSetting;
 use App\Models\Warehouse;
 use App\Services\Analytics\KpiPeriodService;
@@ -151,27 +149,30 @@ class DashboardController extends Controller
         $expiredCount = 0;
         if ($warehouseId) {
             $warningStr = $warningDate->toDateString();
-            $expiredStatus = BatchStatus::EXPIRED->value;
-            $activeStatus = BatchStatus::ACTIVE->value;
 
-            $batchStats = ItemBatch::query()
+            $expiryAlertBatches = ItemBatch::query()
                 ->join('items', 'items.id', '=', 'item_batches.item_id')
                 ->where('items.item_type', '!=', $clinicSupplyType)
                 ->where('item_batches.warehouse_id', $warehouseId)
                 ->where('item_batches.qty_remaining', '>', 0)
                 ->whereNotNull('item_batches.expiry_date')
-                ->selectRaw(
-                    'SUM(CASE WHEN item_batches.status = ? AND item_batches.expiry_date >= ? AND item_batches.expiry_date <= ? THEN 1 ELSE 0 END) as near_expiry_count, '.
-                    'SUM(CASE WHEN item_batches.expiry_date < ? OR item_batches.status = ? THEN 1 ELSE 0 END) as expired_count',
-                    [$activeStatus, $todayStr, $warningStr, $todayStr, $expiredStatus]
-                )
-                ->first();
+                ->where(function ($q) use ($warningStr): void {
+                    $q->whereDate('item_batches.expiry_date', '<=', $warningStr)
+                        ->orWhere('item_batches.status', BatchStatus::EXPIRED->value);
+                })
+                ->get(['item_batches.expiry_date', 'item_batches.status']);
 
-            $nearExpiryCount = (int) ($batchStats?->near_expiry_count ?? 0);
-            $expiredCount = (int) ($batchStats?->expired_count ?? 0);
+            foreach ($expiryAlertBatches as $batch) {
+                if ($batch->status === BatchStatus::EXPIRED || ($batch->expiry_date && $batch->expiry_date->lt($today))) {
+                    $expiredCount++;
+                } else {
+                    $nearExpiryCount++;
+                }
+            }
         }
 
         $lowStockItems = [];
+        $lowStockClinicSupplies = [];
         $stockHealth = ['safe' => 0, 'low' => 0, 'out' => 0];
         if ($warehouseId) {
             $stockSub = StockBalance::query()
@@ -196,6 +197,24 @@ class DashboardController extends Controller
                 'out' => (int) ($healthRow?->out_count ?? 0),
             ];
 
+            $mapLowStock = function (Item $item): array {
+                $total = (float) ($item->getAttribute('total_stock') ?? 0);
+                $min = (float) $item->min_stock;
+                $max = $item->max_stock !== null ? (float) $item->max_stock : null;
+                $target = $max !== null && $max > $min ? $max : max($min * 2, 10);
+
+                return [
+                    'id' => $item->id,
+                    'name' => $item->name,
+                    'base_unit_id' => $item->base_unit_id,
+                    'base_unit_code' => $item->baseUnit?->code ?? '',
+                    'total_stock' => $total,
+                    'min_stock' => $min,
+                    'suggested_qty' => max(1, ceil($target - $total)),
+                    'track_expiry' => (bool) $item->track_expiry,
+                ];
+            };
+
             $lowStockItems = Item::query()
                 ->where('items.is_active', true)
                 ->where('items.item_type', '!=', $clinicSupplyType)
@@ -210,23 +229,24 @@ class DashboardController extends Controller
                 ->orderBy('items.name')
                 ->limit(8)
                 ->get()
-                ->map(function (Item $item): array {
-                    $total = (float) ($item->getAttribute('total_stock') ?? 0);
-                    $min = (float) $item->min_stock;
-                    $max = $item->max_stock !== null ? (float) $item->max_stock : null;
-                    $target = $max !== null && $max > $min ? $max : max($min * 2, 10);
+                ->map($mapLowStock)
+                ->all();
 
-                    return [
-                        'id' => $item->id,
-                        'name' => $item->name,
-                        'base_unit_id' => $item->base_unit_id,
-                        'base_unit_code' => $item->baseUnit?->code ?? '',
-                        'total_stock' => $total,
-                        'min_stock' => $min,
-                        'suggested_qty' => max(1, ceil($target - $total)),
-                        'track_expiry' => (bool) $item->track_expiry,
-                    ];
+            $lowStockClinicSupplies = Item::query()
+                ->where('items.is_active', true)
+                ->where('items.item_type', $clinicSupplyType)
+                ->select('items.*', DB::raw('COALESCE(sb.total_stock, 0) as total_stock'))
+                ->leftJoinSub($stockSub, 'sb', 'sb.item_id', '=', 'items.id')
+                ->with('baseUnit:id,code')
+                ->where(function ($q): void {
+                    $q->whereRaw('COALESCE(sb.total_stock, 0) <= 0')
+                        ->orWhereRaw('items.min_stock > 0 AND COALESCE(sb.total_stock, 0) <= items.min_stock');
                 })
+                ->orderByRaw('COALESCE(sb.total_stock, 0) ASC')
+                ->orderBy('items.name')
+                ->limit(8)
+                ->get()
+                ->map($mapLowStock)
                 ->all();
         }
 
@@ -392,7 +412,11 @@ class DashboardController extends Controller
                 ->leftJoin('units', 'units.id', '=', 'items.base_unit_id')
                 ->where('goods_issues.warehouse_id', $warehouseId)
                 ->where('goods_issues.status', DocumentStatus::POSTED->value)
-                ->where('goods_issues.issue_type', '!=', IssueType::RETURN_SUPPLIER->value)
+                ->whereIn('goods_issues.issue_type', [
+                    IssueType::CLINIC_USE->value,
+                    IssueType::P3K_REFILL->value,
+                    IssueType::UNIT_DISTRIBUTION->value,
+                ])
                 ->where('items.item_type', '!=', $clinicSupplyType)
                 ->whereDate('goods_issues.issue_date', '>=', $startDateStr)
                 ->whereDate('goods_issues.issue_date', '<=', $endDateStr)
@@ -443,32 +467,25 @@ class DashboardController extends Controller
             ];
         })->all();
 
-        $storageLocations = $warehouseId
-            ? StorageLocation::activeSummaryCached($warehouseId)
-            : [];
+        usort($firstAidKits, function (array $a, array $b): int {
+            $priority = function (array $kit): int {
+                if ($kit['last_condition'] === 'damaged') {
+                    return 0;
+                }
+                if ($kit['needs_refill'] || $kit['shortage_count'] > 0) {
+                    return 1;
+                }
+                if ($kit['is_overdue']) {
+                    return 2;
+                }
 
-        $recentActivities = AuditLog::query()
-            ->leftJoin('users', 'users.id', '=', 'audit_logs.user_id')
-            ->select([
-                'audit_logs.id',
-                'audit_logs.event',
-                'audit_logs.reason',
-                'audit_logs.ip_address',
-                'audit_logs.created_at',
-                DB::raw("COALESCE(users.name, 'Sistem') as user_name"),
-            ])
-            ->orderByDesc('audit_logs.created_at')
-            ->limit(10)
-            ->get()
-            ->map(fn ($log) => [
-                'id' => $log->id,
-                'event' => $log->event,
-                'user_name' => $log->user_name,
-                'reason' => $log->reason,
-                'ip_address' => $log->ip_address,
-                'created_at' => $log->created_at?->toIso8601String(),
-            ])
-            ->all();
+                return 3;
+            };
+
+            $cmp = $priority($a) <=> $priority($b);
+
+            return $cmp !== 0 ? $cmp : strcmp((string) $a['code'], (string) $b['code']);
+        });
 
         $recentVisits = PatientVisit::query()
             ->with(['handler:id,name', 'items.item:id,name,base_unit_id', 'items.item.baseUnit:id,code', 'items.inputUnit:id,code'])
@@ -540,13 +557,14 @@ class DashboardController extends Controller
             'range' => $rangeInput,
             'year' => $selectedYear,
             'month' => $selectedMonth,
+            'kpiPeriod' => sprintf('%04d-%02d', $selectedYear, $selectedMonth),
+            'isCurrentPeriod' => $today->betweenIncluded($startDate, $endDate),
             'periodLabel' => $periodLabel,
             'lastUpdatedAt' => now()->toIso8601String(),
             'recentVisits' => $recentVisits,
             'lowStockItems' => $lowStockItems,
+            'lowStockClinicSupplies' => $lowStockClinicSupplies,
             'firstAidKits' => $firstAidKits,
-            'storageLocations' => $storageLocations,
-            'recentActivities' => $recentActivities,
             'warningDays' => $warningDays,
         ]);
     }

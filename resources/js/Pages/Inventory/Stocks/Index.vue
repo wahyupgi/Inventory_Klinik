@@ -626,6 +626,13 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                             </ActionIconButton>
                         </template>
                     </template>
+                    <template #emptyText>
+                        <EmptyState
+                            compact
+                            title="Belum ada data obat atau alkes"
+                            description="Tambahkan obat / alkes baru atau sesuaikan filter pencarian."
+                        />
+                    </template>
                 </a-table>
             </a-tab-pane>
 
@@ -659,7 +666,6 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                 </div>
 
                 <a-table
-                    v-if="props.lowStockSuggestions.length > 0"
                     :columns="lowStockColumns"
                     :data-source="props.lowStockSuggestions"
                     :pagination="{ current: lowStockPage, pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }"
@@ -693,13 +699,14 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                             </a-tag>
                         </template>
                     </template>
+                    <template #emptyText>
+                        <EmptyState
+                            compact
+                            title="Semua stok aman"
+                            description="Tidak ada barang yang perlu diambil ke gudang saat ini."
+                        />
+                    </template>
                 </a-table>
-
-                <EmptyState
-                    v-else
-                    title="Semua stok aman"
-                    description="Tidak ada barang yang perlu diambil ke gudang saat ini."
-                />
             </a-tab-pane>
 
             <!-- Tab 3: Kadaluarsa -->
@@ -719,7 +726,6 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                 />
 
                 <a-table
-                    v-if="props.expiryAlerts.length > 0"
                     :columns="expiryColumns"
                     :data-source="props.expiryAlerts"
                     :pagination="{ current: expiryPage, pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }"
@@ -774,19 +780,19 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                             <span v-else class="text-xs text-slate-400">Prioritaskan pakai</span>
                         </template>
                     </template>
+                    <template #emptyText>
+                        <EmptyState
+                            compact
+                            title="Tidak ada peringatan kadaluarsa"
+                            description="Semua stok masih memiliki masa simpan yang aman."
+                        />
+                    </template>
                 </a-table>
-
-                <EmptyState
-                    v-else
-                    title="Tidak ada peringatan kadaluarsa"
-                    description="Semua stok masih memiliki masa simpan yang aman."
-                />
             </a-tab-pane>
 
             <!-- Tab 4: Riwayat Mutasi -->
             <a-tab-pane key="history" tab="Riwayat Mutasi">
                 <a-table
-                    v-if="props.recentMovements.length > 0"
                     :columns="movementColumns"
                     :data-source="props.recentMovements"
                     :pagination="{ current: movementPage, pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }"
@@ -828,13 +834,14 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                             <div class="text-[11px] text-slate-400">{{ record.creator_name }}</div>
                         </template>
                     </template>
+                    <template #emptyText>
+                        <EmptyState
+                            compact
+                            title="Belum ada riwayat mutasi"
+                            description="Semua catatan ambil stok, pemakaian klinik, dan isi ulang P3K akan muncul di sini."
+                        />
+                    </template>
                 </a-table>
-
-                <EmptyState
-                    v-else
-                    title="Belum ada riwayat mutasi"
-                    description="Semua catatan ambil stok, pemakaian klinik, dan isi ulang P3K akan muncul di sini."
-                />
             </a-tab-pane>
         </a-tabs>
     </a-card>

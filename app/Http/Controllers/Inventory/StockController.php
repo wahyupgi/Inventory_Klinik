@@ -315,7 +315,7 @@ class StockController extends Controller
                 ->whereNotNull('expiry_date')
                 ->whereHas('item', fn ($q) => $q->where('item_type', '!=', ItemType::CLINIC_SUPPLY->value))
                 ->where(function ($q) use ($warningEndStr): void {
-                    $q->whereRaw('DATE(expiry_date) <= ?', [$warningEndStr])
+                    $q->whereDate('expiry_date', '<=', $warningEndStr)
                         ->orWhere('status', BatchStatus::EXPIRED->value);
                 })
                 ->with(['item:id,sku,name,base_unit_id', 'item.baseUnit:id,code'])
