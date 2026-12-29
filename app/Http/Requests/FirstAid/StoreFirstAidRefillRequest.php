@@ -2,7 +2,10 @@
 
 namespace App\Http\Requests\FirstAid;
 
+use App\Enums\ItemType;
+use App\Models\Item;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class StoreFirstAidRefillRequest extends FormRequest
 {
@@ -24,6 +27,45 @@ class StoreFirstAidRefillRequest extends FormRequest
             'items.*.item_id' => ['required', 'integer', 'exists:items,id'],
             'items.*.input_unit_id' => ['nullable', 'integer', 'exists:units,id'],
             'items.*.qty' => ['required', 'numeric', 'gt:0'],
+        ];
+    }
+
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                $rawItems = $this->input('items', []);
+                if (! is_array($rawItems) || $rawItems === []) {
+                    return;
+                }
+
+                $itemIds = collect($rawItems)
+                    ->pluck('item_id')
+                    ->filter(fn ($id) => is_numeric($id))
+                    ->map(fn ($id) => (int) $id)
+                    ->unique()
+                    ->values()
+                    ->all();
+
+                if ($itemIds === []) {
+                    return;
+                }
+
+                $clinicSupplyIds = Item::query()
+                    ->whereIn('id', $itemIds)
+                    ->where('item_type', ItemType::CLINIC_SUPPLY->value)
+                    ->pluck('id')
+                    ->all();
+
+                foreach ($rawItems as $index => $line) {
+                    if (is_array($line) && isset($line['item_id']) && in_array((int) $line['item_id'], $clinicSupplyIds, true)) {
+                        $validator->errors()->add(
+                            "items.{$index}.item_id",
+                            'Barang Klinik tidak dapat dimasukkan ke Kotak P3K.'
+                        );
+                    }
+                }
+            },
         ];
     }
 

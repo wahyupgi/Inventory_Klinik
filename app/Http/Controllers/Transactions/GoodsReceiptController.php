@@ -282,6 +282,10 @@ class GoodsReceiptController extends Controller
 
     public function update(UpdateGoodsReceiptRequest $request, GoodsReceipt $goodsReceipt): RedirectResponse
     {
+        if ($this->isPureClinicSupplyReceipt($goodsReceipt)) {
+            abort(404);
+        }
+
         /** @var User $actor */
         $actor = $request->user();
 
@@ -302,6 +306,10 @@ class GoodsReceiptController extends Controller
     public function post(Request $request, GoodsReceipt $goodsReceipt): RedirectResponse
     {
         Gate::authorize('goods_receipts.post');
+
+        if ($this->isPureClinicSupplyReceipt($goodsReceipt)) {
+            abort(404);
+        }
 
         /** @var User $actor */
         $actor = $request->user();
@@ -324,6 +332,10 @@ class GoodsReceiptController extends Controller
     {
         Gate::authorize('reverse', $goodsReceipt);
 
+        if ($this->isPureClinicSupplyReceipt($goodsReceipt)) {
+            abort(404);
+        }
+
         /** @var User $actor */
         $actor = $request->user();
 
@@ -343,6 +355,10 @@ class GoodsReceiptController extends Controller
     public function destroy(Request $request, GoodsReceipt $goodsReceipt): RedirectResponse
     {
         Gate::authorize('delete', $goodsReceipt);
+
+        if ($this->isPureClinicSupplyReceipt($goodsReceipt)) {
+            abort(404);
+        }
 
         /** @var User $actor */
         $actor = $request->user();
@@ -368,5 +384,13 @@ class GoodsReceiptController extends Controller
         $downloadName = $goodsReceipt->receipt_number.($extension ? ".{$extension}" : '');
 
         return Storage::disk('local')->download($goodsReceipt->attachment_path, $downloadName);
+    }
+
+    private function isPureClinicSupplyReceipt(GoodsReceipt $receipt): bool
+    {
+        return $receipt->items()->exists()
+            && $receipt->items()
+                ->whereHas('item', fn ($q) => $q->where('item_type', '!=', ItemType::CLINIC_SUPPLY->value))
+                ->doesntExist();
     }
 }

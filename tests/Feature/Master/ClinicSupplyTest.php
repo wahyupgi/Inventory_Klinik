@@ -521,4 +521,430 @@ class ClinicSupplyTest extends TestCase
         $this->assertSame(1, $item->unitConversions()->count());
         $this->assertSame('CAT-KLINIK', $item->category?->code);
     }
+
+    public function test_dashboard_metrics_and_charts_exclude_clinic_supply_and_report_supply_counts_separately(): void
+    {
+        $tisu = Item::query()->create([
+            'sku' => 'KLN-DASH-01',
+            'name' => 'Tisu Operasional Klinik',
+            'category_id' => $this->clinicCategory->id,
+            'base_unit_id' => $this->pcs->id,
+            'item_type' => ItemType::CLINIC_SUPPLY->value,
+            'track_batch' => false,
+            'track_expiry' => false,
+            'min_stock' => 20,
+        ]);
+
+        // Receipt & issue for medicine
+        $receiptService = app(GoodsReceiptService::class);
+        $grMed = $receiptService->createDraft([
+            'receipt_date' => today()->toDateString(),
+            'source_name' => 'Gudang Obat',
+            'items' => [
+                [
+                    'item_id' => $this->medicine->id,
+                    'input_qty' => 40,
+                    'expiry_date' => today()->addDays(120)->toDateString(),
+                ],
+            ],
+        ], null, $this->nurse);
+        $receiptService->post($grMed, $this->nurse);
+
+        $issueService = app(GoodsIssueService::class);
+        $giMed = $issueService->createDraft([
+            'issue_date' => today()->toDateString(),
+            'issue_type' => IssueType::CLINIC_USE->value,
+            'items' => [
+                ['item_id' => $this->medicine->id, 'input_qty' => 5],
+            ],
+        ], $this->nurse);
+        $issueService->post($giMed, $this->nurse);
+
+        // Receipt & issue for clinic supply (ends at 10 <= min_stock 20)
+        $this->actingAs($this->nurse)
+            ->post(route('master.clinic-supplies.receipts.store'), [
+                'receipt_date' => today()->toDateString(),
+                'source_name' => 'Gudang Umum',
+                'items' => [['item_id' => $tisu->id, 'input_qty' => 100]],
+            ])
+            ->assertSessionHas('success');
+
+        $this->actingAs($this->nurse)
+            ->post(route('master.clinic-supplies.issues.store'), [
+                'issue_date' => today()->toDateString(),
+                'issue_type' => IssueType::CLINIC_USE->value,
+                'items' => [['item_id' => $tisu->id, 'input_qty' => 90]],
+            ])
+            ->assertSessionHas('success');
+
+        // Monthly dashboard range
+        $this->actingAs($this->nurse)
+            ->get('/dashboard?range=month&year='.today()->year.'&month='.today()->month)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('metrics.active_items', 1)
+                ->where('metrics.total_stock_units', 35)
+                ->where('metrics.low_stock_items', 0)
+                ->where('metrics.clinic_supply_total_items', 1)
+                ->where('metrics.clinic_supply_low_stock_items', 1)
+                ->where('metrics.stock_in_in_period', 40)
+                ->where('metrics.stock_out_in_period', 5)
+                ->where('charts.stockHealth.safe', 1)
+                ->where('charts.stockHealth.low', 0)
+                ->where('charts.stockHealth.out', 0)
+                ->has('lowStockItems', 0)
+                ->has('charts.topMedicines', 1)
+                ->where('charts.topMedicines.0.name', 'Paracetamol 500mg')
+                ->where('charts.topMedicines.0.qty', 5)
+            );
+
+        // Yearly dashboard range (KpiPeriodService)
+        $this->actingAs($this->nurse)
+            ->get('/dashboard?range=year&year='.today()->year)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('metrics.stock_in_in_period', 40)
+                ->where('metrics.stock_out_in_period', 5)
+            );
+    }
+
+    public function test_global_search_routes_clinic_supply_and_medicine_documents_separately(): void
+    {
+        $soap = Item::query()->create([
+            'sku' => 'KLN-GS-01',
+            'name' => 'Sabun Cair Klinik',
+            'category_id' => $this->clinicCategory->id,
+            'base_unit_id' => $this->pcs->id,
+            'item_type' => ItemType::CLINIC_SUPPLY->value,
+            'track_batch' => false,
+            'track_expiry' => false,
+            'min_stock' => 2,
+        ]);
+
+        $this->actingAs($this->nurse)
+            ->post(route('master.clinic-supplies.receipts.store'), [
+                'receipt_date' => today()->toDateString(),
+                'source_name' => 'Gudang Umum',
+                'items' => [['item_id' => $soap->id, 'input_qty' => 10]],
+            ])
+            ->assertSessionHas('success');
+
+        $this->actingAs($this->nurse)
+            ->post(route('master.clinic-supplies.issues.store'), [
+                'issue_date' => today()->toDateString(),
+                'issue_type' => IssueType::CLINIC_USE->value,
+                'items' => [['item_id' => $soap->id, 'input_qty' => 3]],
+            ])
+            ->assertSessionHas('success');
+
+        $supplyReceipt = GoodsReceipt::query()->firstOrFail();
+        $supplyIssue = GoodsIssue::query()->firstOrFail();
+
+        $receiptService = app(GoodsReceiptService::class);
+        $medReceipt = $receiptService->createDraft([
+            'receipt_date' => today()->toDateString(),
+            'source_name' => 'Gudang Obat',
+            'items' => [
+                [
+                    'item_id' => $this->medicine->id,
+                    'input_qty' => 15,
+                    'expiry_date' => today()->addDays(90)->toDateString(),
+                ],
+            ],
+        ], null, $this->nurse);
+        $receiptService->post($medReceipt, $this->nurse);
+
+        $issueService = app(GoodsIssueService::class);
+        $medIssue = $issueService->createDraft([
+            'issue_date' => today()->toDateString(),
+            'issue_type' => IssueType::CLINIC_USE->value,
+            'items' => [['item_id' => $this->medicine->id, 'input_qty' => 4]],
+        ], $this->nurse);
+        $issueService->post($medIssue, $this->nurse);
+
+        $this->actingAs($this->nurse)
+            ->getJson('/search/global?q='.$supplyReceipt->receipt_number)
+            ->assertOk()
+            ->assertJsonPath(
+                'receipts.0.url',
+                route('master.clinic-supplies.index', ['tab' => 'history', 'direction' => 'in', 'search' => $supplyReceipt->receipt_number])
+            );
+
+        $this->actingAs($this->nurse)
+            ->getJson('/search/global?q='.$supplyIssue->issue_number)
+            ->assertOk()
+            ->assertJsonPath(
+                'issues.0.url',
+                route('master.clinic-supplies.index', ['tab' => 'history', 'direction' => 'out', 'search' => $supplyIssue->issue_number])
+            );
+
+        $this->actingAs($this->nurse)
+            ->getJson('/search/global?q='.$medReceipt->receipt_number)
+            ->assertOk()
+            ->assertJsonPath(
+                'receipts.0.url',
+                route('transactions.goods-receipts.index', ['search' => $medReceipt->receipt_number])
+            );
+
+        $this->actingAs($this->nurse)
+            ->getJson('/search/global?q='.$medIssue->issue_number)
+            ->assertOk()
+            ->assertJsonPath(
+                'issues.0.url',
+                route('transactions.goods-issues.index', ['search' => $medIssue->issue_number])
+            );
+    }
+
+    public function test_medicine_endpoints_reject_clinic_supply_items_and_block_clinic_supply_document_mutation(): void
+    {
+        $supply = Item::query()->create([
+            'sku' => 'KLN-GRD-01',
+            'name' => 'Kantong Sampah Medis',
+            'category_id' => $this->clinicCategory->id,
+            'base_unit_id' => $this->pcs->id,
+            'item_type' => ItemType::CLINIC_SUPPLY->value,
+            'track_batch' => false,
+            'track_expiry' => false,
+            'min_stock' => 5,
+        ]);
+
+        // Reject clinic_supply in medicine receipt, issue, patient visit, and P3K
+        $this->actingAs($this->nurse)
+            ->post(route('transactions.goods-receipts.store'), [
+                'receipt_date' => today()->toDateString(),
+                'items' => [['item_id' => $supply->id, 'input_qty' => 5]],
+            ])
+            ->assertSessionHasErrors('items.0.item_id');
+
+        $this->actingAs($this->nurse)
+            ->post(route('transactions.goods-issues.store'), [
+                'issue_date' => today()->toDateString(),
+                'issue_type' => IssueType::CLINIC_USE->value,
+                'items' => [['item_id' => $supply->id, 'input_qty' => 2]],
+            ])
+            ->assertSessionHasErrors('items.0.item_id');
+
+        $this->actingAs($this->nurse)
+            ->post(route('patient-visits.store'), [
+                'visit_date' => today()->toDateString(),
+                'employee_name' => 'Budi Santoso',
+                'complaint' => 'Pusing',
+                'items' => [['item_id' => $supply->id, 'qty' => 1]],
+            ])
+            ->assertSessionHasErrors('items.0.item_id');
+
+        $this->actingAs($this->nurse)
+            ->post(route('first-aid-kits.store'), [
+                'name' => 'Kotak P3K Test',
+                'location' => 'Gudang',
+                'items' => [['item_id' => $supply->id, 'standard_qty' => 2, 'current_qty' => 1]],
+            ])
+            ->assertSessionHasErrors('items.0.item_id');
+
+        // Create pure clinic_supply receipt & issue
+        $this->actingAs($this->nurse)
+            ->post(route('master.clinic-supplies.receipts.store'), [
+                'receipt_date' => today()->toDateString(),
+                'source_name' => 'Gudang Umum',
+                'items' => [['item_id' => $supply->id, 'input_qty' => 10]],
+            ])
+            ->assertSessionHas('success');
+
+        $this->actingAs($this->nurse)
+            ->post(route('master.clinic-supplies.issues.store'), [
+                'issue_date' => today()->toDateString(),
+                'issue_type' => IssueType::CLINIC_USE->value,
+                'items' => [['item_id' => $supply->id, 'input_qty' => 2]],
+            ])
+            ->assertSessionHas('success');
+
+        $supplyReceipt = GoodsReceipt::query()->firstOrFail();
+        $supplyIssue = GoodsIssue::query()->firstOrFail();
+
+        // Medicine transaction update & delete routes return 404 for pure clinic_supply documents
+        $this->actingAs($this->nurse)
+            ->put(route('transactions.goods-receipts.update', $supplyReceipt->id), [
+                'receipt_date' => today()->toDateString(),
+                'items' => [['item_id' => $this->medicine->id, 'input_qty' => 1]],
+            ])
+            ->assertNotFound();
+
+        $this->actingAs($this->nurse)
+            ->delete(route('transactions.goods-receipts.destroy', $supplyReceipt->id))
+            ->assertNotFound();
+
+        $this->actingAs($this->nurse)
+            ->put(route('transactions.goods-issues.update', $supplyIssue->id), [
+                'issue_date' => today()->toDateString(),
+                'issue_type' => IssueType::CLINIC_USE->value,
+                'items' => [['item_id' => $this->medicine->id, 'input_qty' => 1]],
+            ])
+            ->assertNotFound();
+
+        $this->actingAs($this->nurse)
+            ->delete(route('transactions.goods-issues.destroy', $supplyIssue->id))
+            ->assertNotFound();
+    }
+
+    public function test_clinic_supply_history_supports_date_range_filtering(): void
+    {
+        $tisu = Item::query()->create([
+            'sku' => 'KLN-DATE-01',
+            'name' => 'Tisu Wajah',
+            'category_id' => $this->clinicCategory->id,
+            'base_unit_id' => $this->pcs->id,
+            'item_type' => ItemType::CLINIC_SUPPLY->value,
+            'track_batch' => false,
+            'track_expiry' => false,
+            'min_stock' => 2,
+        ]);
+
+        $oldDate = '2026-10-05';
+        $newDate = '2026-12-20';
+
+        $this->actingAs($this->nurse)
+            ->post(route('master.clinic-supplies.receipts.store'), [
+                'receipt_date' => $oldDate,
+                'source_name' => 'Gudang Lama',
+                'items' => [['item_id' => $tisu->id, 'input_qty' => 10]],
+            ])
+            ->assertSessionHas('success');
+
+        $this->actingAs($this->nurse)
+            ->post(route('master.clinic-supplies.issues.store'), [
+                'issue_date' => $newDate,
+                'issue_type' => IssueType::CLINIC_USE->value,
+                'items' => [['item_id' => $tisu->id, 'input_qty' => 4]],
+            ])
+            ->assertSessionHas('success');
+
+        $this->actingAs($this->nurse)
+            ->get(route('master.clinic-supplies.index', [
+                'tab' => 'history',
+                'date_from' => '2026-12-01',
+                'date_to' => '2026-12-31',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('history.data', 1)
+                ->where('history.data.0.date', $newDate)
+                ->where('history.data.0.direction', 'out')
+                ->where('filters.date_from', '2026-12-01')
+                ->where('filters.date_to', '2026-12-31')
+            );
+    }
+
+    public function test_expiry_alerts_page_and_export_exclude_clinic_supply_batches(): void
+    {
+        $supplyWithBatch = Item::query()->create([
+            'sku' => 'KLN-EXP-BAT',
+            'name' => 'Hand Sanitizer Klinik',
+            'category_id' => $this->clinicCategory->id,
+            'base_unit_id' => $this->pcs->id,
+            'item_type' => ItemType::CLINIC_SUPPLY->value,
+            'track_batch' => true,
+            'track_expiry' => true,
+            'min_stock' => 1,
+        ]);
+
+        $receiptService = app(GoodsReceiptService::class);
+        $grMed = $receiptService->createDraft([
+            'receipt_date' => today()->toDateString(),
+            'source_name' => 'Gudang Obat',
+            'items' => [
+                [
+                    'item_id' => $this->medicine->id,
+                    'input_qty' => 10,
+                    'expiry_date' => today()->addDays(15)->toDateString(),
+                ],
+            ],
+        ], null, $this->nurse);
+        $receiptService->post($grMed, $this->nurse);
+
+        $grSupply = $receiptService->createDraft([
+            'receipt_date' => today()->toDateString(),
+            'source_name' => 'Gudang Umum',
+            'items' => [
+                [
+                    'item_id' => $supplyWithBatch->id,
+                    'input_qty' => 5,
+                    'expiry_date' => today()->addDays(10)->toDateString(),
+                ],
+            ],
+        ], null, $this->nurse);
+        $receiptService->post($grSupply, $this->nurse);
+
+        $this->actingAs($this->nurse)
+            ->get(route('inventory.stocks.index', ['tab' => 'expiry']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('expiryAlerts', 1)
+                ->where('expiryAlerts.0.item_name', 'Paracetamol 500mg')
+            );
+
+        $this->actingAs($this->nurse)
+            ->get(route('inventory.expiry.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('summary.critical', 1)
+                ->has('batches.data', 1)
+                ->where('batches.data.0.item_name', 'Paracetamol 500mg')
+            );
+
+        $csv = $this->actingAs($this->nurse)->get('/exports/expiry?format=csv');
+        $csv->assertOk();
+        $csvContent = $csv->streamedContent();
+        $this->assertStringContainsString('Paracetamol 500mg', $csvContent);
+        $this->assertStringNotContainsString('Hand Sanitizer Klinik', $csvContent);
+    }
+
+    public function test_clinic_supply_index_provides_low_stock_items_excluding_safe_supplies_and_medicines(): void
+    {
+        $lowSupply = Item::query()->create([
+            'sku' => 'KLN-LOW-01',
+            'name' => 'Tisu Lipat Klinik',
+            'category_id' => $this->clinicCategory->id,
+            'base_unit_id' => $this->pcs->id,
+            'item_type' => ItemType::CLINIC_SUPPLY->value,
+            'track_batch' => false,
+            'track_expiry' => false,
+            'min_stock' => 10,
+            'max_stock' => 30,
+        ]);
+
+        $safeSupply = Item::query()->create([
+            'sku' => 'KLN-SAFE-01',
+            'name' => 'Sabun Botol Klinik',
+            'category_id' => $this->clinicCategory->id,
+            'base_unit_id' => $this->pcs->id,
+            'item_type' => ItemType::CLINIC_SUPPLY->value,
+            'track_batch' => false,
+            'track_expiry' => false,
+            'min_stock' => 5,
+            'max_stock' => 20,
+        ]);
+
+        $this->actingAs($this->nurse)
+            ->post(route('master.clinic-supplies.receipts.store'), [
+                'receipt_date' => today()->toDateString(),
+                'source_name' => 'Gudang Umum',
+                'items' => [
+                    ['item_id' => $lowSupply->id, 'input_qty' => 4],
+                    ['item_id' => $safeSupply->id, 'input_qty' => 12],
+                ],
+            ])
+            ->assertSessionHas('success');
+
+        $this->actingAs($this->nurse)
+            ->get(route('master.clinic-supplies.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('lowStockItems', 1)
+                ->where('lowStockItems.0.id', $lowSupply->id)
+                ->where('lowStockItems.0.name', 'Tisu Lipat Klinik')
+                ->where('lowStockItems.0.total_stock', 4)
+                ->where('lowStockItems.0.min_stock', 10)
+                ->where('lowStockItems.0.suggested_qty', 26)
+            );
+    }
 }

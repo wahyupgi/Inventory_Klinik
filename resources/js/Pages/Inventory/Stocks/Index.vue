@@ -195,7 +195,7 @@ function formatDateTime(value: string | null): string {
 
 const stockColumns = computed(() => [
     { title: 'No', key: 'no', width: 56, align: 'center' as const },
-    { title: 'Nama Obat / Barang', dataIndex: 'name', key: 'name', sorter: true },
+    { title: 'Nama Obat / Alkes', dataIndex: 'name', key: 'name', sorter: true },
     { title: 'Kategori', dataIndex: 'category_name', key: 'category_name', width: 150 },
     { title: 'Stok Tersedia', dataIndex: 'total_stock', key: 'total_stock', sorter: true, width: 145 },
     { title: 'Stok Min', dataIndex: 'min_stock', key: 'min_stock', width: 100 },
@@ -206,7 +206,7 @@ const stockColumns = computed(() => [
 
 const lowStockColumns = [
     { title: 'No', key: 'no', width: 56, align: 'center' as const },
-    { title: 'Nama Obat / Barang', dataIndex: 'name', key: 'name' },
+    { title: 'Nama Obat / Alkes', dataIndex: 'name', key: 'name' },
     { title: 'Sisa Stok', key: 'total_stock', width: 130 },
     { title: 'Stok Minimum', key: 'min_stock', width: 130 },
     { title: 'Saran Ambil', key: 'suggested_qty', width: 140 },
@@ -215,7 +215,7 @@ const lowStockColumns = [
 
 const expiryColumns = computed(() => [
     { title: 'No', key: 'no', width: 56, align: 'center' as const },
-    { title: 'Nama Obat / Barang', dataIndex: 'item_name', key: 'item_name' },
+    { title: 'Nama Obat / Alkes', dataIndex: 'item_name', key: 'item_name' },
     { title: 'Tanggal Kadaluarsa', key: 'expiry_date', width: 165 },
     { title: 'Sisa Hari', key: 'days', width: 140 },
     { title: 'Jumlah', key: 'qty', width: 130 },
@@ -483,11 +483,11 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
 </script>
 
 <template>
-    <Head title="Stok & Barang" />
+    <Head title="Stok Obat & Alkes" />
 
     <PageHeader
-        title="Stok & Barang Klinik"
-        subtitle="Lihat stok tersedia, barang yang perlu diambil ke gudang, jadwal kadaluarsa, dan riwayat keluar-masuk."
+        title="Stok Obat & Alkes"
+        subtitle="Pantau stok obat, BMHP & alat kesehatan, daftar yang perlu diambil, jadwal kadaluarsa, dan riwayat mutasi."
     >
         <template #actions>
             <ExportMenuButton
@@ -497,7 +497,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
             />
             <a-button v-if="can('items.create')" type="primary" @click="openCreateItem">
                 <template #icon><PlusOutlined /></template>
-                Tambah Barang
+                Tambah Obat / Alkes
             </a-button>
         </template>
     </PageHeader>

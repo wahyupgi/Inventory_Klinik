@@ -45,7 +45,7 @@ function isNavGroup(entry: NavEntry): entry is NavGroupItem {
 }
 
 const MASTER_DATA_KEY = 'master-data';
-const MASTER_DATA_CHILD_KEYS = new Set(['stocks', 'restock', 'usage', 'clinic-supplies']);
+const MASTER_DATA_CHILD_KEYS = new Set(['stocks', 'restock', 'usage']);
 
 const page = usePage<SharedPageProps>();
 const { isDark, antdThemeConfig, toggleTheme } = useTheme();
@@ -76,7 +76,7 @@ const navItems = computed<NavEntry[]>(() => {
         {
             key: 'stocks',
             routeName: 'inventory.stocks.index',
-            label: 'Stok & Barang',
+            label: 'Daftar Stok',
             icon: 'stocks',
             allowed: can('stocks.view'),
         },
@@ -90,16 +90,9 @@ const navItems = computed<NavEntry[]>(() => {
         {
             key: 'usage',
             routeName: 'transactions.goods-issues.index',
-            label: 'Pemakaian Klinik',
+            label: 'Pemakaian Obat',
             icon: 'usage',
             allowed: can('goods_issues.view'),
-        },
-        {
-            key: 'clinic-supplies',
-            routeName: 'master.clinic-supplies.index',
-            label: 'Barang Klinik',
-            icon: 'clinic-supplies',
-            allowed: can('stocks.view') || can('goods_receipts.view') || can('goods_issues.view'),
         },
     ];
 
@@ -130,9 +123,18 @@ const navItems = computed<NavEntry[]>(() => {
     if (allowedMasterChildren.length > 0) {
         items.push({
             key: MASTER_DATA_KEY,
-            label: 'Master Data',
+            label: 'Stok Obat & Alkes',
             icon: 'master-data',
             children: allowedMasterChildren,
+        });
+    }
+
+    if (can('stocks.view') || can('goods_receipts.view') || can('goods_issues.view')) {
+        items.push({
+            key: 'clinic-supplies',
+            routeName: 'master.clinic-supplies.index',
+            label: 'Barang Klinik',
+            icon: 'clinic-supplies',
         });
     }
 

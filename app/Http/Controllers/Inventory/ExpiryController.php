@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Inventory;
 
 use App\Enums\BatchStatus;
+use App\Enums\ItemType;
 use App\Http\Controllers\Controller;
 use App\Models\ItemBatch;
 use App\Models\StorageLocation;
@@ -40,15 +41,17 @@ class ExpiryController extends Controller
         $warehouseId = $warehouse?->id ?? 0;
 
         $summaryRow = ItemBatch::query()
-            ->where('warehouse_id', $warehouseId)
-            ->where('qty_remaining', '>', 0)
-            ->whereNotNull('expiry_date')
+            ->join('items', 'items.id', '=', 'item_batches.item_id')
+            ->where('items.item_type', '!=', ItemType::CLINIC_SUPPLY->value)
+            ->where('item_batches.warehouse_id', $warehouseId)
+            ->where('item_batches.qty_remaining', '>', 0)
+            ->whereNotNull('item_batches.expiry_date')
             ->selectRaw(
-                "SUM(CASE WHEN DATE(expiry_date) < ? OR status = 'expired' THEN 1 ELSE 0 END) as expired_count, ".
-                "SUM(CASE WHEN status != 'expired' AND DATE(expiry_date) >= ? AND DATE(expiry_date) <= ? THEN 1 ELSE 0 END) as critical_count, ".
-                "SUM(CASE WHEN status != 'expired' AND DATE(expiry_date) > ? AND DATE(expiry_date) <= ? THEN 1 ELSE 0 END) as warning_count, ".
-                "SUM(CASE WHEN status != 'expired' AND DATE(expiry_date) > ? AND DATE(expiry_date) <= ? THEN 1 ELSE 0 END) as notice_count, ".
-                "COALESCE(SUM(CASE WHEN (DATE(expiry_date) <= ? OR status = 'expired') AND unit_cost IS NOT NULL THEN qty_remaining * unit_cost ELSE 0 END), 0) as total_value_at_risk",
+                "SUM(CASE WHEN DATE(item_batches.expiry_date) < ? OR item_batches.status = 'expired' THEN 1 ELSE 0 END) as expired_count, ".
+                "SUM(CASE WHEN item_batches.status != 'expired' AND DATE(item_batches.expiry_date) >= ? AND DATE(item_batches.expiry_date) <= ? THEN 1 ELSE 0 END) as critical_count, ".
+                "SUM(CASE WHEN item_batches.status != 'expired' AND DATE(item_batches.expiry_date) > ? AND DATE(item_batches.expiry_date) <= ? THEN 1 ELSE 0 END) as warning_count, ".
+                "SUM(CASE WHEN item_batches.status != 'expired' AND DATE(item_batches.expiry_date) > ? AND DATE(item_batches.expiry_date) <= ? THEN 1 ELSE 0 END) as notice_count, ".
+                "COALESCE(SUM(CASE WHEN (DATE(item_batches.expiry_date) <= ? OR item_batches.status = 'expired') AND item_batches.unit_cost IS NOT NULL THEN item_batches.qty_remaining * item_batches.unit_cost ELSE 0 END), 0) as total_value_at_risk",
                 [$todayStr, $todayStr, $criticalEndStr, $criticalEndStr, $warningEndStr, $warningEndStr, $noticeEndStr, $noticeEndStr]
             )
             ->first();
@@ -64,6 +67,7 @@ class ExpiryController extends Controller
         $query = ItemBatch::query()
             ->select('item_batches.*')
             ->join('items', 'items.id', '=', 'item_batches.item_id')
+            ->where('items.item_type', '!=', ItemType::CLINIC_SUPPLY->value)
             ->where('item_batches.warehouse_id', $warehouseId)
             ->where('item_batches.qty_remaining', '>', 0)
             ->whereNotNull('item_batches.expiry_date')

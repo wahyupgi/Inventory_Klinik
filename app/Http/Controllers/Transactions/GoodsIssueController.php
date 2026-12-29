@@ -269,6 +269,10 @@ class GoodsIssueController extends Controller
 
     public function update(UpdateGoodsIssueRequest $request, GoodsIssue $goodsIssue): RedirectResponse
     {
+        if ($this->isPureClinicSupplyIssue($goodsIssue)) {
+            abort(404);
+        }
+
         /** @var User $actor */
         $actor = $request->user();
 
@@ -284,6 +288,10 @@ class GoodsIssueController extends Controller
     public function post(Request $request, GoodsIssue $goodsIssue): RedirectResponse
     {
         Gate::authorize('goods_issues.post');
+
+        if ($this->isPureClinicSupplyIssue($goodsIssue)) {
+            abort(404);
+        }
 
         /** @var User $actor */
         $actor = $request->user();
@@ -306,6 +314,10 @@ class GoodsIssueController extends Controller
     {
         Gate::authorize('reverse', $goodsIssue);
 
+        if ($this->isPureClinicSupplyIssue($goodsIssue)) {
+            abort(404);
+        }
+
         /** @var User $actor */
         $actor = $request->user();
 
@@ -326,6 +338,10 @@ class GoodsIssueController extends Controller
     {
         Gate::authorize('delete', $goodsIssue);
 
+        if ($this->isPureClinicSupplyIssue($goodsIssue)) {
+            abort(404);
+        }
+
         /** @var User $actor */
         $actor = $request->user();
 
@@ -336,5 +352,15 @@ class GoodsIssueController extends Controller
         }
 
         return back()->with('success', 'Catatan pemakaian berhasil dihapus.');
+    }
+
+    private function isPureClinicSupplyIssue(GoodsIssue $issue): bool
+    {
+        return $issue->issue_type !== IssueType::P3K_REFILL
+            && ! $issue->patientVisit()->exists()
+            && $issue->items()->exists()
+            && $issue->items()
+                ->whereHas('item', fn ($q) => $q->where('item_type', '!=', ItemType::CLINIC_SUPPLY->value))
+                ->doesntExist();
     }
 }

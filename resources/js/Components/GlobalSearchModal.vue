@@ -158,7 +158,7 @@ function goTo(url: string): void {
 
                 <div v-if="results.items.length > 0">
                     <div class="mb-1.5 px-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
-                        Barang & Stok
+                        Obat &amp; Barang
                     </div>
                     <button
                         v-for="item in results.items"
@@ -204,7 +204,7 @@ function goTo(url: string): void {
 
                 <div v-if="results.receipts.length > 0">
                     <div class="mb-1.5 px-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
-                        Ambil Stok
+                        Ambil Stok / Barang Masuk
                     </div>
                     <button
                         v-for="r in results.receipts"
@@ -227,7 +227,7 @@ function goTo(url: string): void {
 
                 <div v-if="results.issues.length > 0">
                     <div class="mb-1.5 px-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
-                        Pemakaian Klinik
+                        Pemakaian / Barang Keluar
                     </div>
                     <button
                         v-for="i in results.issues"

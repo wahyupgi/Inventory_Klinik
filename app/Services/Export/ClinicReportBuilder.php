@@ -271,8 +271,8 @@ class ClinicReportBuilder
 
             return [
                 'report_type' => 'stocks',
-                'title' => 'Laporan Daftar Stok Klinik',
-                'subtitle' => ($warehouse ? "Gudang: {$warehouse->name}" : 'Seluruh stok klinik aktif')." â€¢ Rekap stok awal, masuk, keluar, dan stok akhir bulan {$period['label']}",
+                'title' => 'Laporan Daftar Stok Obat & Alkes',
+                'subtitle' => ($warehouse ? "Gudang: {$warehouse->name}" : 'Seluruh stok klinik aktif')." • Rekap stok awal, masuk, keluar, dan stok akhir bulan {$period['label']}",
                 'period_label' => $period['label'],
                 'file_prefix' => $this->appendPeriodToPrefix('laporan-stok-klinik', $period),
                 'orientation' => 'landscape',
@@ -285,7 +285,7 @@ class ClinicReportBuilder
                 'sheets' => [
                     [
                         'name' => 'Daftar Stok',
-                        'title' => "Rekap Stok Obat & Barang Klinik ({$period['label']})",
+                        'title' => "Rekap Stok Obat & Alkes ({$period['label']})",
                         'columns' => ['No', 'Kode', 'Nama Barang', 'Kategori', 'Stok Awal', 'Masuk', 'Keluar', 'Stok Akhir', 'Stok Min', 'Satuan', 'Exp Terdekat', 'Status'],
                         'rows' => $rows,
                     ],
@@ -326,7 +326,7 @@ class ClinicReportBuilder
 
         return [
             'report_type' => 'stocks',
-            'title' => 'Laporan Daftar Stok Klinik',
+            'title' => 'Laporan Daftar Stok Obat & Alkes',
             'subtitle' => $warehouse ? "Gudang: {$warehouse->name}" : 'Seluruh stok klinik aktif',
             'period_label' => null,
             'file_prefix' => 'laporan-stok-klinik',
@@ -339,7 +339,7 @@ class ClinicReportBuilder
             'sheets' => [
                 [
                     'name' => 'Daftar Stok',
-                    'title' => 'Daftar Stok Obat & Barang Klinik',
+                    'title' => 'Daftar Stok Obat & Alkes',
                     'columns' => ['No', 'Kode', 'Nama Barang', 'Kategori', 'Stok Tersedia', 'Stok Min', 'Satuan', 'Exp Terdekat', 'Status'],
                     'rows' => $rows,
                 ],
@@ -414,7 +414,7 @@ class ClinicReportBuilder
             'sheets' => [
                 [
                     'name' => 'Perlu Diambil',
-                    'title' => 'Daftar Obat & Barang yang Perlu Diambil',
+                    'title' => 'Daftar Obat & Alkes yang Perlu Diambil',
                     'columns' => ['No', 'Nama Barang', 'Kategori', 'Sisa Stok', 'Stok Min', 'Saran Ambil', 'Satuan', 'Status'],
                     'rows' => $rows,
                 ],
@@ -438,7 +438,8 @@ class ClinicReportBuilder
         $query = ItemBatch::query()
             ->where('warehouse_id', $warehouseId)
             ->where('qty_remaining', '>', 0)
-            ->whereNotNull('expiry_date');
+            ->whereNotNull('expiry_date')
+            ->whereHas('item', fn ($q) => $q->where('item_type', '!=', ItemType::CLINIC_SUPPLY->value));
 
         if ($period !== null) {
             $query->whereDate('expiry_date', '>=', $period['start_date'])
@@ -691,7 +692,7 @@ class ClinicReportBuilder
         return [
             'report_type' => 'goods_receipts',
             'title' => 'Laporan Pengambilan Stok (Gudang / Pengadaan)',
-            'subtitle' => 'Riwayat obat dan barang yang diambil perawat untuk stok klinik',
+            'subtitle' => 'Riwayat obat, BMHP, dan alat kesehatan yang diambil perawat untuk stok klinik',
             'period_label' => $period['label'] ?? null,
             'file_prefix' => $this->appendPeriodToPrefix('laporan-ambil-stok', $period),
             'orientation' => 'landscape',
@@ -799,7 +800,7 @@ class ClinicReportBuilder
 
         return [
             'report_type' => 'goods_issues',
-            'title' => 'Laporan Pemakaian Klinik & Barang Keluar',
+            'title' => 'Laporan Pemakaian Obat & Alkes',
             'subtitle' => 'Termasuk pemakaian pasien, isi ulang Kotak P3K, barang rusak, dan buang kadaluarsa',
             'period_label' => $period['label'] ?? null,
             'file_prefix' => $this->appendPeriodToPrefix('laporan-pemakaian-klinik', $period),
@@ -811,8 +812,8 @@ class ClinicReportBuilder
             ],
             'sheets' => [
                 [
-                    'name' => 'Pemakaian Klinik',
-                    'title' => 'Riwayat Pemakaian Klinik',
+                    'name' => 'Pemakaian Obat',
+                    'title' => 'Riwayat Pemakaian Obat & Alkes',
                     'columns' => ['No', 'Tanggal', 'No. Catatan', 'Keperluan', 'Tujuan / Keterangan', 'Nama Barang', 'Jumlah', 'Satuan', 'Status', 'Petugas', 'Catatan'],
                     'rows' => $rows,
                 ],
@@ -952,7 +953,7 @@ class ClinicReportBuilder
                         $kit->code.' - '.$kit->name,
                         'Cek Rutin',
                         $insp->inspector?->name ?? '-',
-                        'Segel: '.($insp->seal_intact ? 'Utuh' : 'Rusak')." â€¢ Status: {$cond}",
+                        'Segel: '.($insp->seal_intact ? 'Utuh' : 'Rusak')." • Status: {$cond}",
                         $insp->notes ?: '-',
                     ],
                 ];
@@ -980,9 +981,9 @@ class ClinicReportBuilder
         $sortedHistoryRows = array_map(fn (array $entry) => $entry['row'], $historyRows);
 
         if ($singleKit) {
-            $subtitle = "Lokasi: {$singleKit->location} â€¢ PIC: ".($singleKit->pic_name ?: '-').' â€¢ Cek terakhir: '.$this->formatDate($singleKit->last_checked_at);
+            $subtitle = "Lokasi: {$singleKit->location} • PIC: ".($singleKit->pic_name ?: '-').' • Cek terakhir: '.$this->formatDate($singleKit->last_checked_at);
             if ($period !== null) {
-                $subtitle .= " â€¢ Riwayat cek & isi ulang bulan {$period['label']}";
+                $subtitle .= " • Riwayat cek & isi ulang bulan {$period['label']}";
             }
 
             return [

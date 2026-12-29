@@ -83,6 +83,10 @@ class ClinicSupplyController extends Controller
 
         $search = trim((string) $request->input('search', ''));
         $stockStatus = (string) $request->input('stock_status', 'all');
+        $dateFromRaw = trim((string) $request->input('date_from', ''));
+        $dateFrom = preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFromRaw) === 1 ? $dateFromRaw : '';
+        $dateToRaw = trim((string) $request->input('date_to', ''));
+        $dateTo = preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateToRaw) === 1 ? $dateToRaw : '';
         $itemIdParam = $request->input('item_id');
         $itemIdFilter = ($itemIdParam !== null && $itemIdParam !== '' && is_numeric($itemIdParam))
             ? (int) $itemIdParam
@@ -298,6 +302,9 @@ class ClinicSupplyController extends Controller
                 ->when($warehouseId, fn ($q) => $q->where('warehouse_id', $warehouseId))
                 ->where('status', DocumentStatus::POSTED->value)
                 ->whereHas('items.item', fn ($q) => $q->where('item_type', ItemType::CLINIC_SUPPLY->value))
+                ->when($tab === 'history' && $dateFrom !== '', fn ($q) => $q->whereDate('receipt_date', '>=', $dateFrom))
+                ->when($tab === 'history' && $dateTo !== '', fn ($q) => $q->whereDate('receipt_date', '<=', $dateTo))
+                ->when($tab === 'history' && $itemIdFilter !== null, fn ($q) => $q->whereHas('items', fn ($iq) => $iq->where('item_id', $itemIdFilter)))
                 ->with([
                     'supplier:id,code,name',
                     'creator:id,name',
@@ -418,6 +425,9 @@ class ClinicSupplyController extends Controller
                 ->when($warehouseId, fn ($q) => $q->where('warehouse_id', $warehouseId))
                 ->where('status', DocumentStatus::POSTED->value)
                 ->whereHas('items.item', fn ($q) => $q->where('item_type', ItemType::CLINIC_SUPPLY->value))
+                ->when($tab === 'history' && $dateFrom !== '', fn ($q) => $q->whereDate('issue_date', '>=', $dateFrom))
+                ->when($tab === 'history' && $dateTo !== '', fn ($q) => $q->whereDate('issue_date', '<=', $dateTo))
+                ->when($tab === 'history' && $itemIdFilter !== null, fn ($q) => $q->whereHas('items', fn ($iq) => $iq->where('item_id', $itemIdFilter)))
                 ->with([
                     'creator:id,name',
                     'poster:id,name',
@@ -643,6 +653,8 @@ class ClinicSupplyController extends Controller
                 'base_unit_id' => $item->base_unit_id,
                 'base_unit_code' => $item->baseUnit?->code,
                 'available_stock' => (float) ($stockByItem->get($item->id) ?? 0),
+                'min_stock' => (float) $item->min_stock,
+                'max_stock' => $item->max_stock !== null ? (float) $item->max_stock : null,
                 'units' => collect([
                     $item->baseUnit ? [
                         'id' => $item->baseUnit->id,
@@ -659,8 +671,34 @@ class ClinicSupplyController extends Controller
                         'conversion_factor' => (float) $c->conversion_factor,
                     ] : null)->all(),
                 ])->filter()->unique('id')->values()->all(),
+            ]);
+
+        $lowStockItems = $supplyItems
+            ->filter(fn (array $item): bool => $item['available_stock'] <= 0 || ($item['min_stock'] > 0 && $item['available_stock'] <= $item['min_stock']))
+            ->sortBy([
+                ['available_stock', 'asc'],
+                ['name', 'asc'],
             ])
+            ->values()
+            ->map(function (array $item): array {
+                $target = ($item['max_stock'] !== null && $item['max_stock'] > $item['min_stock'])
+                    ? $item['max_stock']
+                    : max($item['min_stock'] * 2, 10);
+
+                return [
+                    'id' => $item['id'],
+                    'name' => $item['name'],
+                    'base_unit_id' => $item['base_unit_id'],
+                    'base_unit_code' => $item['base_unit_code'] ?? '',
+                    'total_stock' => $item['available_stock'],
+                    'min_stock' => $item['min_stock'],
+                    'suggested_qty' => max(1, ceil($target - $item['available_stock'])),
+                    'track_expiry' => $item['track_expiry'],
+                ];
+            })
             ->all();
+
+        $supplyItems = $supplyItems->values()->all();
 
         $categories = collect(ItemCategory::activeOptionsCached())
             ->filter(fn (array $cat): bool => $cat['item_type'] === ItemType::CLINIC_SUPPLY->value)
@@ -679,6 +717,7 @@ class ClinicSupplyController extends Controller
             'supplyStocks' => $supplyStocks,
             'history' => $history,
             'supplyItems' => $supplyItems,
+            'lowStockItems' => $lowStockItems,
             'categories' => $categories,
             'units' => Unit::activeOptionsCached(),
             'summary' => [
@@ -696,6 +735,8 @@ class ClinicSupplyController extends Controller
                 'stock_status' => $stockStatus,
                 'direction' => $direction,
                 'item_id' => $itemIdFilter,
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
                 'per_page' => $perPage,
             ],
         ]);

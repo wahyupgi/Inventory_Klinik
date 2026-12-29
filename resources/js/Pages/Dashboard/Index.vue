@@ -11,7 +11,6 @@ import {
     SafetyCertificateOutlined,
     SyncOutlined,
 } from '@ant-design/icons-vue';
-import ClinicNavIcon from '@/Components/ClinicNavIcon.vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import StatCard from '@/Components/StatCard.vue';
 import EmptyState from '@/Components/EmptyState.vue';
@@ -410,31 +409,7 @@ function go(routeName: string, params: Record<string, string> = {}): void {
         subtitle="Pantau kunjungan karyawan sakit, pergerakan obat, dan kondisi Kotak P3K secara realtime."
     >
         <template #actions>
-            <div class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
-                <a-button type="primary" class="w-full sm:w-auto" @click="go('patient-visits.index')">
-                    <template #icon><ClinicNavIcon name="visits" size="sm" /></template>
-                    Catat Pasien Sakit
-                </a-button>
-                <a-button class="w-full sm:w-auto" @click="go('transactions.goods-receipts.index')">
-                    <template #icon><ClinicNavIcon name="restock" size="sm" /></template>
-                    Ambil Stok
-                </a-button>
-                <a-button class="w-full sm:w-auto" @click="go('transactions.goods-issues.index')">
-                    <template #icon><ClinicNavIcon name="usage" size="sm" /></template>
-                    Catat Pemakaian
-                </a-button>
-                <a-button class="w-full sm:w-auto" @click="go('first-aid-kits.index')">
-                    <template #icon><ClinicNavIcon name="p3k" size="sm" /></template>
-                    Cek P3K
-                </a-button>
-            </div>
-        </template>
-    </PageHeader>
-
-    <!-- Real-Time Control Bar -->
-    <a-card :bordered="false" class="mb-4 shadow-xs" :body-style="{ padding: '10px 16px' }">
-        <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-            <div class="w-full min-w-0 sm:w-auto">
+            <div class="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
                 <a-segmented
                     :value="selectedRange"
                     size="small"
@@ -446,21 +421,21 @@ function go(routeName: string, params: Record<string, string> = {}): void {
                     ]"
                     @change="handleRangeChange"
                 />
-            </div>
 
-            <div class="flex items-center justify-between gap-2.5 sm:justify-end">
-                <div class="flex shrink-0 items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                    <span>Auto-refresh</span>
-                    <a-switch v-model:checked="autoRefresh" size="small" />
+                <div class="flex items-center justify-between gap-2.5 sm:justify-end">
+                    <div class="flex shrink-0 items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                        <span>Auto-refresh</span>
+                        <a-switch v-model:checked="autoRefresh" size="small" />
+                    </div>
+
+                    <a-button size="small" class="shrink-0" :loading="isRefreshing" @click="refreshLive">
+                        <template #icon><SyncOutlined :spin="isRefreshing" /></template>
+                        Segarkan
+                    </a-button>
                 </div>
-
-                <a-button size="small" class="shrink-0" :loading="isRefreshing" @click="refreshLive">
-                    <template #icon><SyncOutlined :spin="isRefreshing" /></template>
-                    Segarkan
-                </a-button>
             </div>
-        </div>
-    </a-card>
+        </template>
+    </PageHeader>
 
     <!-- 4 Actionable KPI Cards -->
     <a-row :gutter="[{ xs: 12, sm: 16 }, { xs: 12, sm: 16 }]" class="mb-4">
@@ -478,9 +453,9 @@ function go(routeName: string, params: Record<string, string> = {}): void {
         <a-col :xs="12" :sm="12" :xl="6">
             <div class="h-full cursor-pointer transition hover:-translate-y-0.5" @click="go('inventory.stocks.index', { tab: 'low' })">
                 <StatCard
-                    title="Stok Habis / Menipis"
+                    title="Obat Habis / Menipis"
                     :value="props.metrics.low_stock_items"
-                    description="Perlu diambil ke gudang / pengadaan"
+                    description="Obat & alkes perlu diambil ke gudang"
                     :tone="props.metrics.low_stock_items > 0 ? 'warning' : 'success'"
                     :icon="AlertOutlined"
                 />
@@ -596,7 +571,7 @@ function go(routeName: string, params: Record<string, string> = {}): void {
         </a-col>
 
         <a-col :xs="24" :md="12" :lg="7">
-            <a-card title="Kesehatan Stok Klinik" :bordered="false" class="h-full shadow-xs">
+            <a-card title="Kesehatan Stok Obat & Alkes" :bordered="false" class="h-full shadow-xs">
                 <template #extra>
                     <a-tag class="m-0">{{ props.metrics.active_items }} barang</a-tag>
                 </template>
@@ -610,7 +585,7 @@ function go(routeName: string, params: Record<string, string> = {}): void {
                 <EmptyState
                     v-else
                     title="Belum ada data barang"
-                    description="Tambahkan obat atau barang di menu Stok & Barang."
+                    description="Tambahkan obat atau alkes di menu Stok Obat & Alkes."
                 />
             </a-card>
         </a-col>
@@ -697,6 +672,19 @@ function go(routeName: string, params: Record<string, string> = {}): void {
                     title="Semua stok aman"
                     description="Tidak ada obat atau barang di bawah stok minimum."
                 />
+
+                <div
+                    v-if="(props.metrics.clinic_supply_low_stock_items ?? 0) > 0"
+                    class="mt-3 flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-800 transition hover:bg-amber-100/70 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300 dark:hover:bg-amber-950/50"
+                    @click="go('master.clinic-supplies.index', { tab: 'stocks', stock_status: 'needs_restock' })"
+                >
+                    <span>
+                        Ada <strong>{{ props.metrics.clinic_supply_low_stock_items }}</strong> barang klinik habis / menipis
+                    </span>
+                    <span class="flex shrink-0 items-center gap-1 font-medium">
+                        Lihat Barang Klinik <RightOutlined class="text-[10px]" />
+                    </span>
+                </div>
             </a-card>
         </a-col>
 

@@ -852,9 +852,11 @@ function submitPurgeHistory(): void {
                             <div class="flex flex-wrap gap-2">
                                 <ExportMenuButton report-type="patient_visits" label="Kunjungan Pasien" size="small" />
                                 <ExportMenuButton report-type="goods_receipts" label="Ambil Stok" size="small" />
-                                <ExportMenuButton report-type="goods_issues" label="Pemakaian Klinik" size="small" />
+                                <ExportMenuButton report-type="goods_issues" label="Pemakaian Obat" size="small" />
                                 <ExportMenuButton report-type="movements" label="Mutasi Stok" size="small" />
-                                <ExportMenuButton report-type="stocks" label="Stok Saat Ini" size="small" />
+                                <ExportMenuButton report-type="stocks" label="Stok Obat & Alkes" size="small" />
+                                <ExportMenuButton report-type="clinic_supplies_stock" label="Stok Barang Klinik" size="small" />
+                                <ExportMenuButton report-type="clinic_supplies_history" label="Riwayat Barang Klinik" size="small" />
                                 <ExportMenuButton report-type="first_aid_kits" label="Kotak P3K" size="small" />
                             </div>
                         </div>

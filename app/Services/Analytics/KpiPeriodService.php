@@ -3,6 +3,7 @@
 namespace App\Services\Analytics;
 
 use App\Enums\DocumentStatus;
+use App\Enums\ItemType;
 use App\Models\FirstAidKitInspection;
 use App\Models\GoodsIssueItem;
 use App\Models\GoodsReceiptItem;
@@ -86,6 +87,8 @@ class KpiPeriodService
         if ($warehouseId) {
             $receiptRows = GoodsReceiptItem::query()
                 ->join('goods_receipts', 'goods_receipts.id', '=', 'goods_receipt_items.goods_receipt_id')
+                ->join('items', 'items.id', '=', 'goods_receipt_items.item_id')
+                ->where('items.item_type', '!=', ItemType::CLINIC_SUPPLY->value)
                 ->where('goods_receipts.warehouse_id', $warehouseId)
                 ->where('goods_receipts.status', DocumentStatus::POSTED->value)
                 ->whereDate('goods_receipts.receipt_date', '>=', $yearStartStr)
@@ -109,6 +112,8 @@ class KpiPeriodService
 
             $issueRows = GoodsIssueItem::query()
                 ->join('goods_issues', 'goods_issues.id', '=', 'goods_issue_items.goods_issue_id')
+                ->join('items', 'items.id', '=', 'goods_issue_items.item_id')
+                ->where('items.item_type', '!=', ItemType::CLINIC_SUPPLY->value)
                 ->where('goods_issues.warehouse_id', $warehouseId)
                 ->where('goods_issues.status', DocumentStatus::POSTED->value)
                 ->whereDate('goods_issues.issue_date', '>=', $yearStartStr)

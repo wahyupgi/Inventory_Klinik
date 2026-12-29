@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Search;
 
+use App\Enums\IssueType;
 use App\Enums\ItemType;
 use App\Http\Controllers\Controller;
 use App\Models\FirstAidKit;
@@ -121,26 +122,38 @@ class GlobalSearchController extends Controller
 
         $receipts = $user->can('goods_receipts.view')
             ? GoodsReceipt::query()
-                ->with('supplier:id,name')
+                ->with(['supplier:id,name', 'items.item:id,item_type'])
                 ->where(function ($q) use ($pattern): void {
                     $q->whereRaw('LOWER(receipt_number) LIKE ?', [$pattern])
-                        ->orWhereRaw('LOWER(COALESCE(supplier_invoice_no, \'\')) LIKE ?', [$pattern]);
+                        ->orWhereRaw('LOWER(COALESCE(supplier_invoice_no, \'\')) LIKE ?', [$pattern])
+                        ->orWhereRaw("LOWER(COALESCE(source_name, '')) LIKE ?", [$pattern]);
                 })
                 ->orderByDesc('receipt_date')
                 ->limit(5)
                 ->get()
-                ->map(fn (GoodsReceipt $r) => [
-                    'id' => $r->id,
-                    'code' => $r->receipt_number,
-                    'name' => $r->receipt_number,
-                    'subtitle' => trim(($r->supplier?->name ?? '').' • '.$r->status->label()),
-                    'url' => route('transactions.goods-receipts.index', ['search' => $r->receipt_number]),
-                ])
+                ->map(function (GoodsReceipt $r): array {
+                    $isPureClinicSupply = $r->items->isNotEmpty()
+                        && $r->items->every(fn ($line): bool => $line->item?->item_type === ItemType::CLINIC_SUPPLY);
+                    $source = $r->source_name ?: ($r->supplier?->name ?? 'Gudang Umum');
+
+                    return [
+                        'id' => $r->id,
+                        'code' => $r->receipt_number,
+                        'name' => $r->receipt_number,
+                        'subtitle' => $isPureClinicSupply
+                            ? "Barang Klinik • {$source} • {$r->status->label()}"
+                            : "{$source} • {$r->status->label()}",
+                        'url' => $isPureClinicSupply
+                            ? route('master.clinic-supplies.index', ['tab' => 'history', 'direction' => 'in', 'search' => $r->receipt_number])
+                            : route('transactions.goods-receipts.index', ['search' => $r->receipt_number]),
+                    ];
+                })
                 ->all()
             : [];
 
         $issues = $user->can('goods_issues.view')
             ? GoodsIssue::query()
+                ->with(['items.item:id,item_type', 'patientVisit:id,goods_issue_id'])
                 ->where(function ($q) use ($pattern): void {
                     $q->whereRaw('LOWER(issue_number) LIKE ?', [$pattern])
                         ->orWhereRaw('LOWER(COALESCE(recipient_unit, \'\')) LIKE ?', [$pattern])
@@ -149,13 +162,25 @@ class GlobalSearchController extends Controller
                 ->orderByDesc('issue_date')
                 ->limit(5)
                 ->get()
-                ->map(fn (GoodsIssue $i) => [
-                    'id' => $i->id,
-                    'code' => $i->issue_number,
-                    'name' => $i->issue_number,
-                    'subtitle' => trim(($i->recipient_unit ?: $i->issue_type->label()).' • '.$i->status->label()),
-                    'url' => route('transactions.goods-issues.index', ['search' => $i->issue_number]),
-                ])
+                ->map(function (GoodsIssue $i): array {
+                    $isPureClinicSupply = $i->issue_type !== IssueType::P3K_REFILL
+                        && $i->patientVisit === null
+                        && $i->items->isNotEmpty()
+                        && $i->items->every(fn ($line): bool => $line->item?->item_type === ItemType::CLINIC_SUPPLY);
+                    $dest = $i->recipient_unit ?: $i->issue_type->label();
+
+                    return [
+                        'id' => $i->id,
+                        'code' => $i->issue_number,
+                        'name' => $i->issue_number,
+                        'subtitle' => $isPureClinicSupply
+                            ? "Barang Klinik • {$dest} • {$i->status->label()}"
+                            : "{$dest} • {$i->status->label()}",
+                        'url' => $isPureClinicSupply
+                            ? route('master.clinic-supplies.index', ['tab' => 'history', 'direction' => 'out', 'search' => $i->issue_number])
+                            : route('transactions.goods-issues.index', ['search' => $i->issue_number]),
+                    ];
+                })
                 ->all()
             : [];
 

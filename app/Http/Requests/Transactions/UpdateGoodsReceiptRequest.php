@@ -2,8 +2,11 @@
 
 namespace App\Http\Requests\Transactions;
 
+use App\Enums\ItemType;
 use App\Models\GoodsReceipt;
+use App\Models\Item;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class UpdateGoodsReceiptRequest extends FormRequest
 {
@@ -35,6 +38,45 @@ class UpdateGoodsReceiptRequest extends FormRequest
             'items.*.expiry_date' => ['nullable', 'date'],
             'items.*.storage_location_id' => ['nullable', 'integer', 'exists:storage_locations,id'],
             'items.*.unit_cost' => ['nullable', 'numeric', 'min:0'],
+        ];
+    }
+
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                $rawItems = $this->input('items', []);
+                if (! is_array($rawItems) || $rawItems === []) {
+                    return;
+                }
+
+                $itemIds = collect($rawItems)
+                    ->pluck('item_id')
+                    ->filter(fn ($id) => is_numeric($id))
+                    ->map(fn ($id) => (int) $id)
+                    ->unique()
+                    ->values()
+                    ->all();
+
+                if ($itemIds === []) {
+                    return;
+                }
+
+                $clinicSupplyIds = Item::query()
+                    ->whereIn('id', $itemIds)
+                    ->where('item_type', ItemType::CLINIC_SUPPLY->value)
+                    ->pluck('id')
+                    ->all();
+
+                foreach ($rawItems as $index => $line) {
+                    if (is_array($line) && isset($line['item_id']) && in_array((int) $line['item_id'], $clinicSupplyIds, true)) {
+                        $validator->errors()->add(
+                            "items.{$index}.item_id",
+                            'Barang Klinik harus dicatat melalui menu Barang Klinik.'
+                        );
+                    }
+                }
+            },
         ];
     }
 

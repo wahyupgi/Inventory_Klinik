@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\BatchStatus;
 use App\Enums\DocumentStatus;
 use App\Enums\IssueType;
+use App\Enums\ItemType;
 use App\Models\AuditLog;
 use App\Models\FirstAidKit;
 use App\Models\FirstAidKitInspection;
@@ -77,6 +78,7 @@ class DashboardController extends Controller
         $warningDate = $today->copy()->addDays($warningDays);
         $todayStr = $today->toDateString();
         $warehouseId = $warehouse?->id;
+        $clinicSupplyType = ItemType::CLINIC_SUPPLY->value;
 
         if ($rangeInput === 'year') {
             $startDate = Carbon::create($selectedYear, 1, 1)->startOfDay();
@@ -106,22 +108,34 @@ class DashboardController extends Controller
         if ($warehouseId) {
             $summary = DB::selectOne(
                 'SELECT '.
-                '(SELECT COUNT(*) FROM items WHERE is_active = ?) as active_items, '.
+                '(SELECT COUNT(*) FROM items WHERE is_active = ? AND item_type != ?) as active_items, '.
                 '(SELECT COUNT(*) FROM suppliers WHERE is_active = ?) as active_suppliers, '.
                 '(SELECT COUNT(*) FROM storage_locations WHERE warehouse_id = ? AND is_active = ?) as storage_locations, '.
-                '(SELECT COALESCE(SUM(qty_on_hand), 0) FROM stock_balances WHERE warehouse_id = ?) as total_stock_units, '.
-                '(SELECT COUNT(*) FROM items WHERE is_active = ? AND min_stock > 0 AND COALESCE((SELECT SUM(qty_on_hand) FROM stock_balances WHERE warehouse_id = ? AND item_id = items.id), 0) <= items.min_stock) as low_stock_items',
-                [true, true, $warehouseId, true, $warehouseId, true, $warehouseId]
+                '(SELECT COALESCE(SUM(sb.qty_on_hand), 0) FROM stock_balances sb INNER JOIN items i ON i.id = sb.item_id WHERE sb.warehouse_id = ? AND i.item_type != ?) as total_stock_units, '.
+                '(SELECT COUNT(*) FROM items WHERE is_active = ? AND item_type != ? AND (COALESCE((SELECT SUM(qty_on_hand) FROM stock_balances WHERE warehouse_id = ? AND item_id = items.id), 0) <= 0 OR (items.min_stock > 0 AND COALESCE((SELECT SUM(qty_on_hand) FROM stock_balances WHERE warehouse_id = ? AND item_id = items.id), 0) <= items.min_stock))) as low_stock_items, '.
+                '(SELECT COUNT(*) FROM items WHERE is_active = ? AND item_type = ?) as clinic_supply_total_items, '.
+                '(SELECT COUNT(*) FROM items WHERE is_active = ? AND item_type = ? AND (COALESCE((SELECT SUM(qty_on_hand) FROM stock_balances WHERE warehouse_id = ? AND item_id = items.id), 0) <= 0 OR (items.min_stock > 0 AND COALESCE((SELECT SUM(qty_on_hand) FROM stock_balances WHERE warehouse_id = ? AND item_id = items.id), 0) <= items.min_stock))) as clinic_supply_low_stock_items',
+                [
+                    true, $clinicSupplyType,
+                    true,
+                    $warehouseId, true,
+                    $warehouseId, $clinicSupplyType,
+                    true, $clinicSupplyType, $warehouseId, $warehouseId,
+                    true, $clinicSupplyType,
+                    true, $clinicSupplyType, $warehouseId, $warehouseId,
+                ]
             );
         } else {
             $summary = DB::selectOne(
                 'SELECT '.
-                '(SELECT COUNT(*) FROM items WHERE is_active = ?) as active_items, '.
+                '(SELECT COUNT(*) FROM items WHERE is_active = ? AND item_type != ?) as active_items, '.
                 '(SELECT COUNT(*) FROM suppliers WHERE is_active = ?) as active_suppliers, '.
                 '0 as storage_locations, '.
                 '0 as total_stock_units, '.
-                '0 as low_stock_items',
-                [true, true]
+                '0 as low_stock_items, '.
+                '(SELECT COUNT(*) FROM items WHERE is_active = ? AND item_type = ?) as clinic_supply_total_items, '.
+                '0 as clinic_supply_low_stock_items',
+                [true, $clinicSupplyType, true, true, $clinicSupplyType]
             );
         }
 
@@ -130,6 +144,8 @@ class DashboardController extends Controller
         $activeLocationsCount = (int) ($summary->storage_locations ?? 0);
         $totalStockUnits = (float) ($summary->total_stock_units ?? 0.0);
         $lowStockCount = (int) ($summary->low_stock_items ?? 0);
+        $clinicSupplyTotalItems = (int) ($summary->clinic_supply_total_items ?? 0);
+        $clinicSupplyLowStockItems = (int) ($summary->clinic_supply_low_stock_items ?? 0);
 
         $nearExpiryCount = 0;
         $expiredCount = 0;
@@ -139,12 +155,14 @@ class DashboardController extends Controller
             $activeStatus = BatchStatus::ACTIVE->value;
 
             $batchStats = ItemBatch::query()
-                ->where('warehouse_id', $warehouseId)
-                ->where('qty_remaining', '>', 0)
-                ->whereNotNull('expiry_date')
+                ->join('items', 'items.id', '=', 'item_batches.item_id')
+                ->where('items.item_type', '!=', $clinicSupplyType)
+                ->where('item_batches.warehouse_id', $warehouseId)
+                ->where('item_batches.qty_remaining', '>', 0)
+                ->whereNotNull('item_batches.expiry_date')
                 ->selectRaw(
-                    'SUM(CASE WHEN status = ? AND expiry_date >= ? AND expiry_date <= ? THEN 1 ELSE 0 END) as near_expiry_count, '.
-                    'SUM(CASE WHEN expiry_date < ? OR status = ? THEN 1 ELSE 0 END) as expired_count',
+                    'SUM(CASE WHEN item_batches.status = ? AND item_batches.expiry_date >= ? AND item_batches.expiry_date <= ? THEN 1 ELSE 0 END) as near_expiry_count, '.
+                    'SUM(CASE WHEN item_batches.expiry_date < ? OR item_batches.status = ? THEN 1 ELSE 0 END) as expired_count',
                     [$activeStatus, $todayStr, $warningStr, $todayStr, $expiredStatus]
                 )
                 ->first();
@@ -163,6 +181,7 @@ class DashboardController extends Controller
 
             $healthRow = Item::query()
                 ->where('items.is_active', true)
+                ->where('items.item_type', '!=', $clinicSupplyType)
                 ->leftJoinSub($stockSub, 'sb', 'sb.item_id', '=', 'items.id')
                 ->selectRaw(
                     'SUM(CASE WHEN COALESCE(sb.total_stock, 0) <= 0 THEN 1 ELSE 0 END) as out_count, '.
@@ -179,6 +198,7 @@ class DashboardController extends Controller
 
             $lowStockItems = Item::query()
                 ->where('items.is_active', true)
+                ->where('items.item_type', '!=', $clinicSupplyType)
                 ->select('items.*', DB::raw('COALESCE(sb.total_stock, 0) as total_stock'))
                 ->leftJoinSub($stockSub, 'sb', 'sb.item_id', '=', 'items.id')
                 ->with('baseUnit:id,code')
@@ -281,6 +301,8 @@ class DashboardController extends Controller
             if ($warehouseId) {
                 $receiptRows = GoodsReceiptItem::query()
                     ->join('goods_receipts', 'goods_receipts.id', '=', 'goods_receipt_items.goods_receipt_id')
+                    ->join('items', 'items.id', '=', 'goods_receipt_items.item_id')
+                    ->where('items.item_type', '!=', $clinicSupplyType)
                     ->where('goods_receipts.warehouse_id', $warehouseId)
                     ->where('goods_receipts.status', DocumentStatus::POSTED->value)
                     ->whereDate('goods_receipts.receipt_date', '>=', $startDateStr)
@@ -304,6 +326,8 @@ class DashboardController extends Controller
 
                 $issueRows = GoodsIssueItem::query()
                     ->join('goods_issues', 'goods_issues.id', '=', 'goods_issue_items.goods_issue_id')
+                    ->join('items', 'items.id', '=', 'goods_issue_items.item_id')
+                    ->where('items.item_type', '!=', $clinicSupplyType)
                     ->where('goods_issues.warehouse_id', $warehouseId)
                     ->where('goods_issues.status', DocumentStatus::POSTED->value)
                     ->whereDate('goods_issues.issue_date', '>=', $startDateStr)
@@ -369,6 +393,7 @@ class DashboardController extends Controller
                 ->where('goods_issues.warehouse_id', $warehouseId)
                 ->where('goods_issues.status', DocumentStatus::POSTED->value)
                 ->where('goods_issues.issue_type', '!=', IssueType::RETURN_SUPPLIER->value)
+                ->where('items.item_type', '!=', $clinicSupplyType)
                 ->whereDate('goods_issues.issue_date', '>=', $startDateStr)
                 ->whereDate('goods_issues.issue_date', '<=', $endDateStr)
                 ->selectRaw("items.name as item_name, COALESCE(units.code, '') as unit_code, SUM(goods_issue_items.base_qty) as total_qty")
@@ -480,6 +505,8 @@ class DashboardController extends Controller
                 'storage_locations' => $activeLocationsCount,
                 'total_stock_units' => $totalStockUnits,
                 'low_stock_items' => $lowStockCount,
+                'clinic_supply_total_items' => $clinicSupplyTotalItems,
+                'clinic_supply_low_stock_items' => $clinicSupplyLowStockItems,
                 'near_expiry_batches' => $nearExpiryCount,
                 'expired_batches' => $expiredCount,
                 'p3k_total' => $p3kTotal,

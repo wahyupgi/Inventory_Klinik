@@ -58,6 +58,8 @@ export interface DashboardMetrics {
     storage_locations: number;
     total_stock_units: number;
     low_stock_items: number;
+    clinic_supply_total_items?: number;
+    clinic_supply_low_stock_items?: number;
     near_expiry_batches: number;
     expired_batches: number;
     p3k_total: number;

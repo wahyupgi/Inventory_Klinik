@@ -310,11 +310,11 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
 </script>
 
 <template>
-    <Head title="Pemakaian Klinik" />
+    <Head title="Pemakaian Obat" />
 
     <PageHeader
-        title="Pemakaian Klinik"
-        subtitle="Catat obat dan barang yang dipakai di klinik, rusak, atau kadaluarsa. Sistem otomatis mengambil stok dengan kadaluarsa terdekat."
+        title="Pemakaian Obat & Alkes"
+        subtitle="Catat obat, BMHP, dan alat kesehatan yang dipakai di klinik, rusak, atau kadaluarsa. Sistem otomatis mengambil stok dengan kadaluarsa terdekat."
     >
         <template #actions>
             <ExportMenuButton

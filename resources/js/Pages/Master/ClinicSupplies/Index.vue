@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import type { TableProps } from 'ant-design-vue';
+import { message, type TableProps } from 'ant-design-vue';
 import dayjs from 'dayjs';
 import {
     AppstoreOutlined,
     ArrowDownOutlined,
     ArrowUpOutlined,
+    CopyOutlined,
     DeleteOutlined,
     EditOutlined,
     EyeOutlined,
     InboxOutlined,
     PlusOutlined,
-    ReloadOutlined,
     SearchOutlined,
 } from '@ant-design/icons-vue';
 import ClinicNavIcon from '@/Components/ClinicNavIcon.vue';
@@ -31,6 +31,7 @@ import type {
     DocumentStatusValue,
     GoodsIssueRecord,
     GoodsReceiptRecord,
+    LowStockSuggestion,
     PaginatedResponse,
     TransactionItemOption,
     UnitRef,
@@ -40,6 +41,7 @@ const props = defineProps<{
     supplyStocks: PaginatedResponse<ClinicSupplyStockRecord>;
     history: PaginatedResponse<ClinicSupplyHistoryRow>;
     supplyItems: TransactionItemOption[];
+    lowStockItems: LowStockSuggestion[];
     categories: CategoryRef[];
     units: UnitRef[];
     summary: ClinicSupplySummary;
@@ -49,6 +51,8 @@ const props = defineProps<{
         stock_status: string;
         direction: string;
         item_id: number | null;
+        date_from?: string;
+        date_to?: string;
         per_page: number;
     };
 }>();
@@ -63,6 +67,8 @@ const filterState = reactive({
     stock_status: props.filters.stock_status || 'all',
     direction: props.filters.direction || 'all',
     item_id: props.filters.item_id ?? undefined,
+    date_from: props.filters.date_from || '',
+    date_to: props.filters.date_to || '',
 });
 
 watch(
@@ -90,6 +96,20 @@ watch(
     () => props.filters.item_id,
     (next) => {
         filterState.item_id = next ?? undefined;
+    }
+);
+
+watch(
+    () => props.filters.date_from,
+    (next) => {
+        filterState.date_from = next || '';
+    }
+);
+
+watch(
+    () => props.filters.date_to,
+    (next) => {
+        filterState.date_to = next || '';
     }
 );
 
@@ -144,6 +164,8 @@ const exportMeta = computed(() => {
                 search: filterState.search,
                 direction: filterState.direction,
                 item_id: filterState.item_id,
+                date_from: filterState.date_from || undefined,
+                date_to: filterState.date_to || undefined,
             },
         };
     }
@@ -182,7 +204,7 @@ const historyColumns = computed(() => [
     { title: 'Tanggal', key: 'date', width: 120 },
     { title: 'Nama Barang', key: 'item_name' },
     { title: 'Jenis', key: 'direction', width: 100 },
-    { title: 'Jumlah', key: 'qty', width: 130, align: 'right' as const },
+    { title: 'Jumlah', key: 'qty', width: 130 },
     { title: 'Sisa Stok', key: 'qty_after', width: 125 },
     { title: 'Keterangan', key: 'label', width: 200 },
     {
@@ -219,19 +241,13 @@ function applyFilters(page = 1): void {
                     ? filterState.direction
                     : undefined,
             item_id: activeTab.value === 'history' ? filterState.item_id : undefined,
+            date_from: activeTab.value === 'history' && filterState.date_from ? filterState.date_from : undefined,
+            date_to: activeTab.value === 'history' && filterState.date_to ? filterState.date_to : undefined,
             page,
             per_page: props.filters.per_page,
         },
         { preserveState: true, preserveScroll: true, replace: true }
     );
-}
-
-function resetFilters(): void {
-    filterState.search = '';
-    filterState.stock_status = 'all';
-    filterState.direction = 'all';
-    filterState.item_id = undefined;
-    applyFilters(1);
 }
 
 function handleTabChange(nextTab: string | number): void {
@@ -240,6 +256,8 @@ function handleTabChange(nextTab: string | number): void {
     filterState.stock_status = 'all';
     filterState.direction = 'all';
     filterState.item_id = undefined;
+    filterState.date_from = '';
+    filterState.date_to = '';
     applyFilters(1);
 }
 
@@ -350,6 +368,41 @@ function openCreateReceipt(prefillItem?: ClinicSupplyStockRecord): void {
     }
 
     receiptDrawerOpen.value = true;
+}
+
+function openCreateReceiptPrefillLow(): void {
+    editingReceipt.value = null;
+    receiptErrors.value = {};
+    receiptForm.receipt_date = dayjs().format('YYYY-MM-DD');
+    receiptForm.source_name = 'Gudang Umum';
+    receiptForm.notes = '';
+    receiptForm.items = props.lowStockItems.map((item) => ({
+        item_id: item.id,
+        input_unit_id: item.base_unit_id,
+        input_qty: item.suggested_qty,
+        expiry_date: '',
+    }));
+    if (receiptForm.items.length === 0) {
+        addReceiptLine();
+    }
+    receiptDrawerOpen.value = true;
+}
+
+function copyLowStockList(): void {
+    if (props.lowStockItems.length === 0) return;
+    const lines = props.lowStockItems.map(
+        (item, idx) =>
+            `${idx + 1}. ${item.name} - sekitar ${formatQty(item.suggested_qty)} ${item.base_unit_code} (sisa ${formatQty(item.total_stock)})`
+    );
+    const text = `Daftar Pengambilan Barang Klinik:\n${lines.join('\n')}`;
+    if (navigator.clipboard?.writeText) {
+        navigator.clipboard
+            .writeText(text)
+            .then(() => message.success('Daftar berhasil disalin ke clipboard.'))
+            .catch(() => message.error('Gagal menyalin daftar.'));
+    } else {
+        message.info('Clipboard tidak tersedia di browser ini.');
+    }
 }
 
 function openEditReceiptFromDetail(): void {
@@ -854,6 +907,38 @@ function confirmForceDeleteItem(): void {
         </a-col>
     </a-row>
 
+    <!-- Actionable Restock Checklist Banner -->
+    <a-card
+        v-if="props.lowStockItems.length > 0"
+        :bordered="false"
+        class="mb-4 border-l-4 border-amber-500 bg-amber-50/70 shadow-xs dark:bg-amber-950/20"
+    >
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+                <div class="text-sm font-semibold text-amber-800 dark:text-amber-300">
+                    Ada {{ props.lowStockItems.length }} barang klinik habis / menipis yang perlu diambil
+                </div>
+                <div class="mt-1 flex flex-wrap gap-1.5">
+                    <a-tag v-for="item in props.lowStockItems.slice(0, 6)" :key="item.id" color="warning" class="m-0">
+                        {{ item.name }} (sisa {{ formatQty(item.total_stock) }})
+                    </a-tag>
+                    <a-tag v-if="props.lowStockItems.length > 6" class="m-0">
+                        +{{ props.lowStockItems.length - 6 }} lainnya
+                    </a-tag>
+                </div>
+            </div>
+            <div class="flex shrink-0 flex-wrap gap-2">
+                <a-button @click="copyLowStockList">
+                    <template #icon><CopyOutlined /></template>
+                    Salin Daftar
+                </a-button>
+                <a-button v-if="canRecordIn" type="primary" @click="openCreateReceiptPrefillLow">
+                    Masukkan ke Form Masuk
+                </a-button>
+            </div>
+        </div>
+    </a-card>
+
     <a-card :bordered="false" class="shadow-xs">
         <a-tabs v-model:active-key="activeTab" @change="handleTabChange">
             <!-- Tab 1: Stok Barang Klinik -->
@@ -875,6 +960,7 @@ function confirmForceDeleteItem(): void {
                             placeholder="Cari kode atau nama barang klinik..."
                             class="w-full sm:w-64"
                             @press-enter="applyFilters(1)"
+                            @change="() => { if (!filterState.search) applyFilters(1); }"
                         >
                             <template #prefix><SearchOutlined class="text-slate-400" /></template>
                         </a-input>
@@ -890,12 +976,7 @@ function confirmForceDeleteItem(): void {
                             @change="applyFilters(1)"
                         />
 
-                        <div class="flex w-full items-center gap-2 sm:w-auto">
-                            <a-button type="primary" ghost @click="applyFilters(1)">Cari</a-button>
-                            <a-button @click="resetFilters">
-                                <template #icon><ReloadOutlined /></template>
-                            </a-button>
-                        </div>
+                        <a-button type="primary" ghost class="w-full sm:w-auto" @click="applyFilters(1)">Cari</a-button>
                     </div>
 
                     <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
@@ -1028,8 +1109,7 @@ function confirmForceDeleteItem(): void {
 
             <!-- Tab 2: Riwayat Masuk & Keluar (Unified Book) -->
             <a-tab-pane key="history" tab="Riwayat Masuk & Keluar">
-                <div class="mb-4 flex flex-wrap items-center justify-between gap-2.5">
-                    <div class="flex flex-1 flex-wrap items-center gap-2.5">
+                <div class="mb-4 flex flex-wrap items-center gap-2.5">
                         <a-segmented
                             v-model:value="filterState.direction"
                             :options="[
@@ -1040,49 +1120,34 @@ function confirmForceDeleteItem(): void {
                             @change="applyFilters(1)"
                         />
 
-                        <a-select
-                            v-model:value="filterState.item_id"
-                            allow-clear
-                            show-search
-                            option-filter-prop="label"
-                            placeholder="Semua Barang"
-                            class="w-full sm:w-52"
-                            :options="props.supplyItems.map((i) => ({ label: i.name, value: i.id }))"
-                            @change="applyFilters(1)"
-                        />
-
                         <a-input
                             v-model:value="filterState.search"
                             allow-clear
                             placeholder="Cari barang atau keterangan..."
-                            class="w-full sm:w-60"
+                            class="w-full sm:w-64"
                             @press-enter="applyFilters(1)"
+                            @change="() => { if (!filterState.search) applyFilters(1); }"
                         >
                             <template #prefix><SearchOutlined class="text-slate-400" /></template>
                         </a-input>
 
-                        <div class="flex w-full items-center gap-2 sm:w-auto">
-                            <a-button type="primary" ghost @click="applyFilters(1)">Cari</a-button>
-                            <a-button @click="resetFilters">
-                                <template #icon><ReloadOutlined /></template>
-                            </a-button>
-                        </div>
-                    </div>
+                        <a-input
+                            v-model:value="filterState.date_from"
+                            type="date"
+                            aria-label="Dari tanggal"
+                            class="w-[calc(50%-0.3125rem)] sm:w-38"
+                            @change="applyFilters(1)"
+                        />
 
-                    <div v-if="canRecordIn || canRecordOut" class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                        <a-button v-if="canRecordIn" @click="openCreateReceipt()">
-                            <template #icon><ClinicNavIcon name="restock" size="sm" /></template>
-                            Masuk
-                        </a-button>
-                        <a-button
-                            v-if="canRecordOut"
-                            :disabled="props.supplyItems.length === 0"
-                            @click="openCreateIssue()"
-                        >
-                            <template #icon><ClinicNavIcon name="usage" size="sm" /></template>
-                            Keluar
-                        </a-button>
-                    </div>
+                        <a-input
+                            v-model:value="filterState.date_to"
+                            type="date"
+                            aria-label="Sampai tanggal"
+                            class="w-[calc(50%-0.3125rem)] sm:w-38"
+                            @change="applyFilters(1)"
+                        />
+
+                        <a-button type="primary" ghost class="w-full sm:w-auto" @click="applyFilters(1)">Cari</a-button>
                 </div>
 
                 <a-table
