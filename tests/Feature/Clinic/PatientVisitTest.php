@@ -416,4 +416,84 @@ class PatientVisitTest extends TestCase
                 ->where('charts.topMedicines.0.qty', 2)
             );
     }
+
+    public function test_patient_visits_export_orders_chronologically_from_oldest_to_newest(): void
+    {
+        $entries = [
+            [
+                'visit_date' => '2026-11-30',
+                'check_in_time' => '09:00',
+                'employee_name' => 'Pasien Akhir Bulan',
+                'complaint' => 'Batuk',
+            ],
+            [
+                'visit_date' => '2026-11-15',
+                'check_in_time' => '14:30',
+                'employee_name' => 'Pasien Siang',
+                'complaint' => 'Pusing',
+            ],
+            [
+                'visit_date' => '2026-11-15',
+                'check_in_time' => null,
+                'employee_name' => 'Pasien Tanpa Jam',
+                'complaint' => 'Lemas',
+            ],
+            [
+                'visit_date' => '2026-11-15',
+                'check_in_time' => '08:15',
+                'employee_name' => 'Pasien Pagi',
+                'complaint' => 'Demam',
+            ],
+            [
+                'visit_date' => '2026-11-01',
+                'check_in_time' => '10:00',
+                'employee_name' => 'Pasien Awal Bulan',
+                'complaint' => 'Sakit kepala',
+            ],
+        ];
+
+        foreach ($entries as $entry) {
+            $payload = [
+                'visit_date' => $entry['visit_date'],
+                'employee_name' => $entry['employee_name'],
+                'complaint' => $entry['complaint'],
+                'items' => [],
+            ];
+            if ($entry['check_in_time'] !== null) {
+                $payload['check_in_time'] = $entry['check_in_time'];
+            }
+
+            $this->actingAs($this->nurse)
+                ->post(route('patient-visits.store'), $payload)
+                ->assertSessionHas('success');
+        }
+
+        $csv = $this->actingAs($this->nurse)->get('/exports/patient_visits?format=csv&month=2026-11');
+        $csv->assertOk();
+
+        $content = preg_replace('/^\xEF\xBB\xBF/', '', $csv->streamedContent()) ?? '';
+        $lines = array_values(array_filter(
+            preg_split('/\r\n|\r|\n/', trim($content)) ?: [],
+            fn (string $line): bool => $line !== ''
+        ));
+
+        // Skip header row
+        $rows = array_map(fn (string $line): array => str_getcsv($line), array_slice($lines, 1));
+
+        $this->assertCount(5, $rows);
+
+        $expectedOrder = [
+            ['1', 'Pasien Awal Bulan', '10:00'],
+            ['2', 'Pasien Pagi', '08:15'],
+            ['3', 'Pasien Siang', '14:30'],
+            ['4', 'Pasien Tanpa Jam', "'-"],
+            ['5', 'Pasien Akhir Bulan', '09:00'],
+        ];
+
+        foreach ($expectedOrder as $idx => [$expectedNo, $expectedName, $expectedCheckIn]) {
+            $this->assertSame($expectedNo, $rows[$idx][0]);
+            $this->assertSame($expectedCheckIn, $rows[$idx][2]);
+            $this->assertSame($expectedName, $rows[$idx][5]);
+        }
+    }
 }

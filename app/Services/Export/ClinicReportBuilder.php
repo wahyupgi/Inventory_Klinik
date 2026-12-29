@@ -1078,8 +1078,10 @@ class ClinicReportBuilder
         }
 
         $visits = $query
-            ->orderByDesc('visit_date')
-            ->orderByDesc('id')
+            ->orderBy('visit_date')
+            ->orderByRaw("CASE WHEN check_in_time IS NULL OR check_in_time = '' THEN 1 ELSE 0 END")
+            ->orderBy('check_in_time')
+            ->orderBy('id')
             ->get();
 
         $withMedicine = 0;
