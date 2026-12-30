@@ -18,6 +18,12 @@ import EmptyState from '@/Components/EmptyState.vue';
 import ExportMenuButton from '@/Components/ExportMenuButton.vue';
 import ActionIconButton from '@/Components/ActionIconButton.vue';
 import { useBreakpoint } from '@/Composables/useBreakpoint';
+import {
+    isValidDateString,
+    needsRequiredMark,
+    useAutoClearErrors,
+    useAutoClearLineErrors,
+} from '@/Composables/useFormFieldValidation';
 import { usePermissions } from '@/Composables/usePermissions';
 import type {
     DocumentStatusValue,
@@ -77,6 +83,11 @@ const form = reactive({
     notes: '',
     items: [] as LineDraft[],
 });
+
+useAutoClearErrors(formErrors, {
+    receipt_date: () => form.receipt_date,
+});
+useAutoClearLineErrors(formErrors, () => form.items);
 
 const statusMeta: Record<DocumentStatusValue, { label: string; color: string }> = {
     draft: { label: 'Draft', color: 'default' },
@@ -488,7 +499,7 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
                 <a-col :xs="24" :sm="10">
                     <a-form-item
                         label="Tanggal Ambil"
-                        required
+                        :required="needsRequiredMark(isValidDateString(form.receipt_date), formErrors.receipt_date)"
                         :validate-status="formErrors.receipt_date ? 'error' : ''"
                         :help="formErrors.receipt_date"
                     >
@@ -584,7 +595,7 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
                                 <a-col v-if="getItemMeta(line.item_id)?.track_expiry" :xs="24" :sm="8">
                                     <a-form-item
                                         label="Tgl Kadaluarsa"
-                                        required
+                                        :required="needsRequiredMark(isValidDateString(line.expiry_date), formErrors[`items.${index}.expiry_date`])"
                                         class="mb-0!"
                                         :validate-status="formErrors[`items.${index}.expiry_date`] ? 'error' : ''"
                                         :help="formErrors[`items.${index}.expiry_date`]"

@@ -14,6 +14,7 @@ import {
 import PageHeader from '@/Components/PageHeader.vue';
 import StatCard from '@/Components/StatCard.vue';
 import { useBreakpoint } from '@/Composables/useBreakpoint';
+import { isValidText, needsRequiredMark } from '@/Composables/useFormFieldValidation';
 import { usePermissions } from '@/Composables/usePermissions';
 import type {
     ExpiryMonitoringSummary,
@@ -52,6 +53,12 @@ const targetBatch = ref<ExpiryMonitorRecord | null>(null);
 const quarantineReason = ref('');
 const quarantineError = ref('');
 const submitting = ref(false);
+
+watch(quarantineReason, (next, prev) => {
+    if (next !== prev && quarantineError.value) {
+        quarantineError.value = '';
+    }
+});
 
 const alertMeta: Record<string, { label: string; color: string }> = {
     expired: { label: 'Kedaluwarsa', color: 'red' },
@@ -424,7 +431,7 @@ function formatDate(value: string | null): string {
             <a-form layout="vertical">
                 <a-form-item
                     label="Alasan Karantina"
-                    required
+                    :required="needsRequiredMark(isValidText(quarantineReason, { min: 3, max: 500 }), quarantineError)"
                     :validate-status="quarantineError ? 'error' : ''"
                     :help="quarantineError"
                 >

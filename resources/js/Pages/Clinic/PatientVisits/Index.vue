@@ -21,6 +21,13 @@ import EmptyState from '@/Components/EmptyState.vue';
 import ExportMenuButton from '@/Components/ExportMenuButton.vue';
 import ActionIconButton from '@/Components/ActionIconButton.vue';
 import { useBreakpoint } from '@/Composables/useBreakpoint';
+import {
+    isValidDateString,
+    isValidText,
+    needsRequiredMark,
+    useAutoClearErrors,
+    useAutoClearLineErrors,
+} from '@/Composables/useFormFieldValidation';
 import { usePermissions } from '@/Composables/usePermissions';
 import type { PaginatedResponse, PatientVisitRecord, TransactionUnitOption } from '@/Types';
 
@@ -117,6 +124,15 @@ const form = reactive({
     treatment_notes: '',
     items: [] as MedicineLineDraft[],
 });
+
+useAutoClearErrors(formErrors, {
+    visit_date: () => form.visit_date,
+    check_in_time: () => form.check_in_time,
+    check_out_time: () => form.check_out_time,
+    employee_name: () => form.employee_name,
+    complaint: () => form.complaint,
+});
+useAutoClearLineErrors(formErrors, () => form.items);
 
 const columns = [
     { title: 'No', key: 'no', width: 56, align: 'center' as const },
@@ -575,7 +591,7 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
                 <a-col :xs="24" :sm="8">
                     <a-form-item
                         label="Tanggal"
-                        required
+                        :required="needsRequiredMark(isValidDateString(form.visit_date), formErrors.visit_date)"
                         :validate-status="formErrors.visit_date ? 'error' : ''"
                         :help="formErrors.visit_date"
                     >
@@ -625,7 +641,7 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
 
             <a-form-item
                 label="Nama Karyawan"
-                required
+                :required="needsRequiredMark(isValidText(form.employee_name, { max: 150 }), formErrors.employee_name)"
                 :validate-status="formErrors.employee_name ? 'error' : ''"
                 :help="formErrors.employee_name"
             >
@@ -653,7 +669,7 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
 
             <a-form-item
                 label="Keluhan"
-                required
+                :required="needsRequiredMark(isValidText(form.complaint, { max: 2000 }), formErrors.complaint)"
                 :validate-status="formErrors.complaint ? 'error' : ''"
                 :help="formErrors.complaint"
             >

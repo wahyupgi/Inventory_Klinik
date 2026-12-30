@@ -16,6 +16,7 @@ import {
 import PageHeader from '@/Components/PageHeader.vue';
 import StatCard from '@/Components/StatCard.vue';
 import { useBreakpoint } from '@/Composables/useBreakpoint';
+import { isValidText, needsRequiredMark } from '@/Composables/useFormFieldValidation';
 import { usePermissions } from '@/Composables/usePermissions';
 import type {
     BatchMonitoringSummary,
@@ -59,6 +60,12 @@ const targetBatch = ref<BatchMonitorRecord | null>(null);
 const actionReason = ref('');
 const actionError = ref('');
 const submitting = ref(false);
+
+watch(actionReason, (next, prev) => {
+    if (next !== prev && actionError.value) {
+        actionError.value = '';
+    }
+});
 
 const statusMeta: Record<string, { label: string; color: string }> = {
     active: { label: 'Aktif', color: 'success' },
@@ -465,7 +472,7 @@ function expiryBadgeColor(days: number | null): string {
             <a-form layout="vertical">
                 <a-form-item
                     label="Alasan"
-                    required
+                    :required="needsRequiredMark(isValidText(actionReason, { min: 3, max: 500 }), actionError)"
                     :validate-status="actionError ? 'error' : ''"
                     :help="actionError"
                 >

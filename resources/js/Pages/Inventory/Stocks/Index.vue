@@ -19,6 +19,13 @@ import EmptyState from '@/Components/EmptyState.vue';
 import ExportMenuButton from '@/Components/ExportMenuButton.vue';
 import ActionIconButton from '@/Components/ActionIconButton.vue';
 import { useBreakpoint } from '@/Composables/useBreakpoint';
+import {
+    isPositiveId,
+    isValidNumber,
+    isValidText,
+    needsRequiredMark,
+    useAutoClearErrors,
+} from '@/Composables/useFormFieldValidation';
 import { usePermissions } from '@/Composables/usePermissions';
 import type {
     CategoryRef,
@@ -106,6 +113,13 @@ const itemForm = reactive({
     track_expiry: true,
     description: '',
     unit_conversions: [] as Array<{ from_unit_id: number | undefined; conversion_factor: number }>,
+});
+
+useAutoClearErrors(itemErrors, {
+    name: () => itemForm.name,
+    category_id: () => itemForm.category_id,
+    base_unit_id: () => itemForm.base_unit_id,
+    min_stock: () => itemForm.min_stock,
 });
 
 const selectedBaseUnitCode = computed(
@@ -987,7 +1001,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
         <a-form layout="vertical" class="mt-3">
             <a-form-item
                 label="Nama Obat / Barang"
-                required
+                :required="needsRequiredMark(isValidText(itemForm.name, { max: 200 }), itemErrors.name)"
                 :validate-status="itemErrors.name ? 'error' : ''"
                 :help="itemErrors.name"
             >
@@ -998,7 +1012,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                 <a-col :xs="24" :sm="12">
                     <a-form-item
                         label="Kategori"
-                        required
+                        :required="needsRequiredMark(isPositiveId(itemForm.category_id), itemErrors.category_id)"
                         :validate-status="itemErrors.category_id ? 'error' : ''"
                         :help="itemErrors.category_id"
                     >
@@ -1012,7 +1026,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                 <a-col :xs="24" :sm="12">
                     <a-form-item
                         label="Satuan Dasar (Terkecil)"
-                        required
+                        :required="needsRequiredMark(isPositiveId(itemForm.base_unit_id), itemErrors.base_unit_id)"
                         extra="Satuan terkecil untuk stok & pemakaian"
                         :validate-status="itemErrors.base_unit_id ? 'error' : ''"
                         :help="itemErrors.base_unit_id"
@@ -1032,7 +1046,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                 <a-col :xs="24" :sm="12">
                     <a-form-item
                         label="Batas Stok Minimum"
-                        required
+                        :required="needsRequiredMark(isValidNumber(itemForm.min_stock, { min: 0 }), itemErrors.min_stock)"
                         :validate-status="itemErrors.min_stock ? 'error' : ''"
                         :help="itemErrors.min_stock"
                         extra="Peringatan muncul jika stok <= angka ini"

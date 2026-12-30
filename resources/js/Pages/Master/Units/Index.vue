@@ -10,6 +10,12 @@ import {
 } from '@ant-design/icons-vue';
 import type { TableProps } from 'ant-design-vue';
 import PageHeader from '@/Components/PageHeader.vue';
+import {
+    isValidCode,
+    isValidText,
+    needsRequiredMark,
+    useAutoClearErrors,
+} from '@/Composables/useFormFieldValidation';
 import { usePermissions } from '@/Composables/usePermissions';
 import type { PaginatedResponse, UnitRecord } from '@/Types';
 
@@ -43,6 +49,11 @@ const form = reactive({
     name: '',
     allow_decimal: false,
     is_active: true,
+});
+
+useAutoClearErrors(formErrors, {
+    code: () => form.code,
+    name: () => form.name,
 });
 
 const columns = [
@@ -284,7 +295,7 @@ function deleteUnit(record: UnitRecord): void {
             <a-form :model="form" layout="vertical" class="mt-4" @finish="submitForm">
                 <a-form-item
                     label="Kode Satuan"
-                    required
+                    :required="needsRequiredMark(isValidCode(form.code, 30), formErrors.code)"
                     :validate-status="formErrors.code ? 'error' : ''"
                     :help="formErrors.code"
                 >
@@ -293,7 +304,7 @@ function deleteUnit(record: UnitRecord): void {
 
                 <a-form-item
                     label="Nama Satuan"
-                    required
+                    :required="needsRequiredMark(isValidText(form.name, { max: 100 }), formErrors.name)"
                     :validate-status="formErrors.name ? 'error' : ''"
                     :help="formErrors.name"
                 >

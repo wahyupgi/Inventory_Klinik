@@ -19,6 +19,16 @@ import PageHeader from '@/Components/PageHeader.vue';
 import ActionIconButton from '@/Components/ActionIconButton.vue';
 import ExportMenuButton from '@/Components/ExportMenuButton.vue';
 import { useBreakpoint } from '@/Composables/useBreakpoint';
+import {
+    isValidCode,
+    isValidNumber,
+    isValidOption,
+    isValidText,
+    ITEM_TYPE_VALUES,
+    needsRequiredMark,
+    useAutoClearErrors,
+    useAutoClearFormErrors,
+} from '@/Composables/useFormFieldValidation';
 import { usePermissions } from '@/Composables/usePermissions';
 import type {
     PurgePreviewResult,
@@ -49,6 +59,34 @@ const form = useForm({
     p3k_check_interval_days: props.settings.p3k_check_interval_days ?? 30,
 });
 
+useAutoClearFormErrors(form);
+
+watch(
+    [() => form.expiry_critical_days, () => form.expiry_warning_days],
+    ([critical, warning]) => {
+        if (
+            form.errors.expiry_warning_days &&
+            isValidNumber(critical, { min: 1, max: 365, integer: true }) &&
+            isValidNumber(warning, { min: 2, max: 730, integer: true, gt: Number(critical) })
+        ) {
+            form.clearErrors('expiry_warning_days');
+        }
+    }
+);
+
+const settingsCriticalValid = computed(() =>
+    isValidNumber(form.expiry_critical_days, { min: 1, max: 365, integer: true })
+);
+
+const settingsWarningValid = computed(() =>
+    isValidNumber(form.expiry_warning_days, {
+        min: 2,
+        max: 730,
+        integer: true,
+        gt: settingsCriticalValid.value ? Number(form.expiry_critical_days) : undefined,
+    })
+);
+
 function submitSettings(): void {
     form.put(route('settings.update'), { preserveScroll: true });
 }
@@ -61,6 +99,12 @@ const catForm = reactive({
     code: '',
     name: '',
     item_type: 'medicine',
+});
+
+useAutoClearErrors(catErrors, {
+    code: () => catForm.code,
+    name: () => catForm.name,
+    item_type: () => catForm.item_type,
 });
 
 function openAddCategory(): void {
@@ -186,6 +230,11 @@ const unitForm = reactive({
     allow_decimal: false,
 });
 
+useAutoClearErrors(unitErrors, {
+    code: () => unitForm.code,
+    name: () => unitForm.name,
+});
+
 function openAddUnit(): void {
     unitErrors.value = {};
     unitForm.code = '';
@@ -230,6 +279,10 @@ const deptSaving = ref(false);
 const deptErrors = ref<Record<string, string>>({});
 const deptForm = reactive({
     name: '',
+});
+
+useAutoClearErrors(deptErrors, {
+    name: () => deptForm.name,
 });
 
 function openAddDepartment(): void {
@@ -301,6 +354,13 @@ const purgeForm = reactive({
 });
 
 const purgeErrors = ref<Record<string, string>>({});
+
+useAutoClearErrors(purgeErrors, {
+    cutoff_date: () => purgeForm.cutoff_date,
+    include_transactions: () => `${purgeForm.include_transactions}:${purgeForm.include_logs}`,
+    backup_confirmed: () => purgeForm.backup_confirmed,
+    current_password: () => purgeForm.current_password,
+});
 const previewLoading = ref(false);
 const previewData = ref<PurgePreviewResult | null>(null);
 let previewAbortController: AbortController | null = null;
@@ -542,7 +602,7 @@ function submitPurgeHistory(): void {
                 <a-form :model="form" layout="vertical" class="max-w-2xl" @finish="submitSettings">
                     <a-form-item
                         label="Nama Klinik"
-                        required
+                        :required="needsRequiredMark(isValidText(form.clinic_name, { max: 150 }), form.errors.clinic_name)"
                         :validate-status="form.errors.clinic_name ? 'error' : ''"
                         :help="form.errors.clinic_name"
                     >
@@ -553,7 +613,7 @@ function submitPurgeHistory(): void {
                         <a-col :xs="24" :sm="8">
                             <a-form-item
                                 label="Peringatan Kritis (Hari)"
-                                required
+                                :required="needsRequiredMark(settingsCriticalValid, form.errors.expiry_critical_days)"
                                 extra="Merah / sangat dekat"
                                 :validate-status="form.errors.expiry_critical_days ? 'error' : ''"
                                 :help="form.errors.expiry_critical_days"
@@ -570,7 +630,7 @@ function submitPurgeHistory(): void {
                         <a-col :xs="24" :sm="8">
                             <a-form-item
                                 label="Peringatan Utama (Hari)"
-                                required
+                                :required="needsRequiredMark(settingsWarningValid, form.errors.expiry_warning_days)"
                                 extra="Kuning / mulai siapkan"
                                 :validate-status="form.errors.expiry_warning_days ? 'error' : ''"
                                 :help="form.errors.expiry_warning_days"
@@ -587,7 +647,7 @@ function submitPurgeHistory(): void {
                         <a-col :xs="24" :sm="8">
                             <a-form-item
                                 label="Interval Cek P3K (Hari)"
-                                required
+                                :required="needsRequiredMark(isValidNumber(form.p3k_check_interval_days, { min: 1, max: 365, integer: true }), form.errors.p3k_check_interval_days)"
                                 extra="Default jadwal cek rutin"
                                 :validate-status="form.errors.p3k_check_interval_days ? 'error' : ''"
                                 :help="form.errors.p3k_check_interval_days"
@@ -1230,7 +1290,7 @@ function submitPurgeHistory(): void {
             <a-form layout="vertical" class="mt-2">
                 <a-form-item
                     label="Konfirmasi Password Akun"
-                    required
+                    :required="needsRequiredMark(isValidText(purgeForm.current_password, { min: 1 }), purgeErrors.current_password)"
                     :validate-status="purgeErrors.current_password ? 'error' : ''"
                     :help="purgeErrors.current_password"
                     class="mb-0"
@@ -1260,13 +1320,16 @@ function submitPurgeHistory(): void {
         <a-form layout="vertical" class="mt-3">
             <a-form-item
                 label="Nama Kategori"
-                required
+                :required="needsRequiredMark(isValidText(catForm.name, { max: 150 }), catErrors.name)"
                 :validate-status="catErrors.name ? 'error' : ''"
                 :help="catErrors.name"
             >
                 <a-input v-model:value="catForm.name" placeholder="Contoh: Obat Luka / Antiseptik" />
             </a-form-item>
-            <a-form-item label="Jenis Barang" required>
+            <a-form-item
+                label="Jenis Barang"
+                :required="needsRequiredMark(isValidOption(catForm.item_type, ITEM_TYPE_VALUES), catErrors.item_type)"
+            >
                 <a-select
                     v-model:value="catForm.item_type"
                     :options="[
@@ -1294,7 +1357,7 @@ function submitPurgeHistory(): void {
         <a-form layout="vertical" class="mt-3">
             <a-form-item
                 label="Kode Singkat"
-                required
+                :required="needsRequiredMark(isValidCode(unitForm.code, 30), unitErrors.code)"
                 :validate-status="unitErrors.code ? 'error' : ''"
                 :help="unitErrors.code"
             >
@@ -1302,7 +1365,7 @@ function submitPurgeHistory(): void {
             </a-form-item>
             <a-form-item
                 label="Nama Satuan"
-                required
+                :required="needsRequiredMark(isValidText(unitForm.name, { max: 100 }), unitErrors.name)"
                 :validate-status="unitErrors.name ? 'error' : ''"
                 :help="unitErrors.name"
             >
@@ -1328,7 +1391,7 @@ function submitPurgeHistory(): void {
         <a-form layout="vertical" class="mt-3" @submit.prevent="submitDepartment">
             <a-form-item
                 label="Nama Bagian / Departemen"
-                required
+                :required="needsRequiredMark(isValidText(deptForm.name, { max: 120 }), deptErrors.name)"
                 :validate-status="deptErrors.name ? 'error' : ''"
                 :help="deptErrors.name"
             >

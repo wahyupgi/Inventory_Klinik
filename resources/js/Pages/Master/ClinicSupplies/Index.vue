@@ -21,6 +21,16 @@ import EmptyState from '@/Components/EmptyState.vue';
 import ExportMenuButton from '@/Components/ExportMenuButton.vue';
 import ActionIconButton from '@/Components/ActionIconButton.vue';
 import { useBreakpoint } from '@/Composables/useBreakpoint';
+import {
+    isPositiveId,
+    isValidDateString,
+    isValidNumber,
+    isValidOption,
+    isValidText,
+    needsRequiredMark,
+    useAutoClearErrors,
+    useAutoClearLineErrors,
+} from '@/Composables/useFormFieldValidation';
 import { usePermissions } from '@/Composables/usePermissions';
 import type {
     CategoryRef,
@@ -325,6 +335,11 @@ const receiptForm = reactive({
     items: [] as ReceiptLineDraft[],
 });
 
+useAutoClearErrors(receiptErrors, {
+    receipt_date: () => receiptForm.receipt_date,
+});
+useAutoClearLineErrors(receiptErrors, () => receiptForm.items);
+
 function addReceiptLine(): void {
     receiptForm.items.push({
         item_id: undefined,
@@ -508,6 +523,12 @@ const issueForm = reactive({
     items: [] as IssueLineDraft[],
 });
 
+useAutoClearErrors(issueErrors, {
+    issue_date: () => issueForm.issue_date,
+    issue_type: () => issueForm.issue_type,
+});
+useAutoClearLineErrors(issueErrors, () => issueForm.items);
+
 function addIssueLine(): void {
     issueForm.items.push({
         item_id: undefined,
@@ -675,6 +696,13 @@ const itemForm = reactive({
     min_stock: 5,
     description: '',
     unit_conversions: [] as Array<{ from_unit_id: number | undefined; conversion_factor: number }>,
+});
+
+useAutoClearErrors(itemErrors, {
+    name: () => itemForm.name,
+    category_id: () => itemForm.category_id,
+    base_unit_id: () => itemForm.base_unit_id,
+    min_stock: () => itemForm.min_stock,
 });
 
 const selectedBaseUnitCode = computed(
@@ -1277,7 +1305,7 @@ function confirmForceDeleteItem(): void {
                 <a-col :xs="24" :sm="10">
                     <a-form-item
                         label="Tanggal Masuk"
-                        required
+                        :required="needsRequiredMark(isValidDateString(receiptForm.receipt_date), receiptErrors.receipt_date)"
                         :validate-status="receiptErrors.receipt_date ? 'error' : ''"
                         :help="receiptErrors.receipt_date"
                     >
@@ -1516,7 +1544,7 @@ function confirmForceDeleteItem(): void {
                 <a-col :xs="24" :sm="10">
                     <a-form-item
                         label="Tanggal Keluar"
-                        required
+                        :required="needsRequiredMark(isValidDateString(issueForm.issue_date), issueErrors.issue_date)"
                         :validate-status="issueErrors.issue_date ? 'error' : ''"
                         :help="issueErrors.issue_date"
                     >
@@ -1526,7 +1554,7 @@ function confirmForceDeleteItem(): void {
                 <a-col :xs="24" :sm="14">
                     <a-form-item
                         label="Keperluan"
-                        required
+                        :required="needsRequiredMark(isValidOption(issueForm.issue_type, ['clinic_use', 'unit_distribution', 'damaged'] as const), issueErrors.issue_type)"
                         :validate-status="issueErrors.issue_type ? 'error' : ''"
                         :help="issueErrors.issue_type"
                     >
@@ -1761,7 +1789,7 @@ function confirmForceDeleteItem(): void {
 
             <a-form-item
                 label="Nama Barang Klinik"
-                required
+                :required="needsRequiredMark(isValidText(itemForm.name, { max: 200 }), itemErrors.name)"
                 :validate-status="itemErrors.name ? 'error' : ''"
                 :help="itemErrors.name"
             >
@@ -1771,7 +1799,7 @@ function confirmForceDeleteItem(): void {
             <a-form-item
                 v-if="props.categories.length > 1"
                 label="Kategori"
-                required
+                :required="needsRequiredMark(isPositiveId(itemForm.category_id), itemErrors.category_id)"
                 :validate-status="itemErrors.category_id ? 'error' : ''"
                 :help="itemErrors.category_id"
             >
@@ -1785,7 +1813,7 @@ function confirmForceDeleteItem(): void {
                 <a-col :xs="24" :sm="12">
                     <a-form-item
                         label="Satuan Dasar"
-                        required
+                        :required="needsRequiredMark(isPositiveId(itemForm.base_unit_id), itemErrors.base_unit_id)"
                         :validate-status="itemErrors.base_unit_id ? 'error' : ''"
                         :help="itemErrors.base_unit_id"
                     >
@@ -1801,7 +1829,7 @@ function confirmForceDeleteItem(): void {
                 <a-col :xs="24" :sm="12">
                     <a-form-item
                         label="Stok Minimum"
-                        required
+                        :required="needsRequiredMark(isValidNumber(itemForm.min_stock, { min: 0 }), itemErrors.min_stock)"
                         :validate-status="itemErrors.min_stock ? 'error' : ''"
                         :help="itemErrors.min_stock"
                     >

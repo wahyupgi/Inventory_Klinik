@@ -10,6 +10,14 @@ import {
     SearchOutlined,
 } from '@ant-design/icons-vue';
 import PageHeader from '@/Components/PageHeader.vue';
+import {
+    isValidCode,
+    isValidOption,
+    isValidText,
+    needsRequiredMark,
+    STORAGE_ZONE_VALUES,
+    useAutoClearErrors,
+} from '@/Composables/useFormFieldValidation';
 import { usePermissions } from '@/Composables/usePermissions';
 import type { StorageLocationRecord, Warehouse } from '@/Types';
 
@@ -39,6 +47,10 @@ const warehouseForm = reactive({
     address: '',
 });
 
+useAutoClearErrors(warehouseErrors, {
+    name: () => warehouseForm.name,
+});
+
 const locationModalOpen = ref(false);
 const editingLocation = ref<StorageLocationRecord | null>(null);
 const locationSubmitting = ref(false);
@@ -50,6 +62,12 @@ const locationForm = reactive({
     zone_type: 'medicine',
     description: '',
     is_active: true,
+});
+
+useAutoClearErrors(locationErrors, {
+    code: () => locationForm.code,
+    name: () => locationForm.name,
+    zone_type: () => locationForm.zone_type,
 });
 
 const zoneOptions = [
@@ -341,7 +359,7 @@ function deleteLocation(record: StorageLocationRecord): void {
             <a-form :model="warehouseForm" layout="vertical" class="mt-4" @finish="submitWarehouse">
                 <a-form-item
                     label="Nama Gudang"
-                    required
+                    :required="needsRequiredMark(isValidText(warehouseForm.name, { max: 150 }), warehouseErrors.name)"
                     :validate-status="warehouseErrors.name ? 'error' : ''"
                     :help="warehouseErrors.name"
                 >
@@ -367,7 +385,7 @@ function deleteLocation(record: StorageLocationRecord): void {
                     <a-col :span="10">
                         <a-form-item
                             label="Kode Rak"
-                            required
+                            :required="needsRequiredMark(isValidCode(locationForm.code, 50), locationErrors.code)"
                             :validate-status="locationErrors.code ? 'error' : ''"
                             :help="locationErrors.code"
                         >
@@ -375,7 +393,10 @@ function deleteLocation(record: StorageLocationRecord): void {
                         </a-form-item>
                     </a-col>
                     <a-col :span="14">
-                        <a-form-item label="Zona Penyimpanan" required>
+                        <a-form-item
+                            label="Zona Penyimpanan"
+                            :required="needsRequiredMark(isValidOption(locationForm.zone_type, STORAGE_ZONE_VALUES), locationErrors.zone_type)"
+                        >
                             <a-select v-model:value="locationForm.zone_type">
                                 <a-select-option v-for="z in zoneOptions" :key="z.value" :value="z.value">
                                     {{ z.label }}
@@ -387,7 +408,7 @@ function deleteLocation(record: StorageLocationRecord): void {
 
                 <a-form-item
                     label="Nama Lokasi"
-                    required
+                    :required="needsRequiredMark(isValidText(locationForm.name, { max: 150 }), locationErrors.name)"
                     :validate-status="locationErrors.name ? 'error' : ''"
                     :help="locationErrors.name"
                 >

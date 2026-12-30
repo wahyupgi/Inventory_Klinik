@@ -2,6 +2,11 @@
 import { computed } from 'vue';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
+import {
+    isValidUsername,
+    needsRequiredMark,
+    useAutoClearFormErrors,
+} from '@/Composables/useFormFieldValidation';
 import { useTheme } from '@/Composables/useTheme';
 import type { SharedPageProps } from '@/Types';
 
@@ -22,6 +27,9 @@ const passwordForm = useForm({
     password: '',
     password_confirmation: '',
 });
+
+useAutoClearFormErrors(profileForm);
+useAutoClearFormErrors(passwordForm);
 
 function submitProfile(): void {
     profileForm.put(route('profile.update'), {
@@ -65,7 +73,7 @@ function handleThemeSwitch(checked: boolean | string | number, event?: Event): v
                             <a-col :xs="24" :sm="12">
                                 <a-form-item
                                     label="Username"
-                                    required
+                                    :required="needsRequiredMark(isValidUsername(profileForm.username), profileForm.errors.username)"
                                     :validate-status="profileForm.errors.username ? 'error' : ''"
                                     :help="profileForm.errors.username"
                                 >

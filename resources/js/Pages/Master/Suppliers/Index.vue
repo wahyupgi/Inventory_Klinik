@@ -11,6 +11,12 @@ import {
 import type { TableProps } from 'ant-design-vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import { useBreakpoint } from '@/Composables/useBreakpoint';
+import {
+    isValidCode,
+    isValidText,
+    needsRequiredMark,
+    useAutoClearErrors,
+} from '@/Composables/useFormFieldValidation';
 import { usePermissions } from '@/Composables/usePermissions';
 import type { PaginatedResponse, SupplierRecord } from '@/Types';
 
@@ -49,6 +55,15 @@ const form = reactive({
     tax_id: '',
     notes: '',
     is_active: true,
+});
+
+useAutoClearErrors(formErrors, {
+    code: () => form.code,
+    name: () => form.name,
+    tax_id: () => form.tax_id,
+    contact_person: () => form.contact_person,
+    phone: () => form.phone,
+    email: () => form.email,
 });
 
 const columns = [
@@ -291,7 +306,7 @@ function deleteSupplier(record: SupplierRecord): void {
                     <a-col :span="10">
                         <a-form-item
                             label="Kode Supplier"
-                            required
+                            :required="needsRequiredMark(isValidCode(form.code, 40), formErrors.code)"
                             :validate-status="formErrors.code ? 'error' : ''"
                             :help="formErrors.code"
                         >
@@ -321,7 +336,7 @@ function deleteSupplier(record: SupplierRecord): void {
 
                 <a-form-item
                     label="Nama Supplier / PBF"
-                    required
+                    :required="needsRequiredMark(isValidText(form.name, { max: 180 }), formErrors.name)"
                     :validate-status="formErrors.name ? 'error' : ''"
                     :help="formErrors.name"
                 >

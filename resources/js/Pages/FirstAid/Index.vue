@@ -18,6 +18,13 @@ import StatCard from '@/Components/StatCard.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import ExportMenuButton from '@/Components/ExportMenuButton.vue';
 import { useBreakpoint } from '@/Composables/useBreakpoint';
+import {
+    isValidDateString,
+    isValidText,
+    needsRequiredMark,
+    useAutoClearErrors,
+    useAutoClearLineErrors,
+} from '@/Composables/useFormFieldValidation';
 import { usePermissions } from '@/Composables/usePermissions';
 import type { FirstAidAvailableItem, FirstAidKitRecord } from '@/Types';
 
@@ -123,6 +130,12 @@ const kitForm = reactive({
     items: [] as KitItemDraft[],
 });
 
+useAutoClearErrors(kitErrors, {
+    name: () => kitForm.name,
+    location: () => kitForm.location,
+});
+useAutoClearLineErrors(kitErrors, () => kitForm.items);
+
 function addKitItemLine(): void {
     kitForm.items.push({ item_id: undefined, standard_qty: 1, current_qty: 0 });
 }
@@ -222,6 +235,11 @@ const inspectForm = reactive({
     items: [] as InspectLineDraft[],
 });
 
+useAutoClearErrors(inspectErrors, {
+    inspected_at: () => inspectForm.inspected_at,
+});
+useAutoClearLineErrors(inspectErrors, () => inspectForm.items);
+
 function openInspect(kit: FirstAidKitRecord): void {
     inspectingKit.value = kit;
     inspectErrors.value = {};
@@ -300,6 +318,11 @@ const refillForm = reactive({
     notes: '',
     items: [] as RefillLineDraft[],
 });
+
+useAutoClearErrors(refillErrors, {
+    refilled_at: () => refillForm.refilled_at,
+});
+useAutoClearLineErrors(refillErrors, () => refillForm.items);
 
 function addRefillLine(): void {
     refillForm.items.push({ item_id: undefined, qty: 1, shortage_hint: 0 });
@@ -617,7 +640,7 @@ function confirmForceDeleteKit(): void {
                 <a-col :xs="24" :sm="16">
                     <a-form-item
                         label="Nama Kotak P3K"
-                        required
+                        :required="needsRequiredMark(isValidText(kitForm.name, { max: 150 }), kitErrors.name)"
                         :validate-status="kitErrors.name ? 'error' : ''"
                         :help="kitErrors.name"
                     >
@@ -641,7 +664,7 @@ function confirmForceDeleteKit(): void {
 
             <a-form-item
                 label="Lokasi Area Pabrik"
-                required
+                :required="needsRequiredMark(isValidText(kitForm.location, { max: 150 }), kitErrors.location)"
                 :validate-status="kitErrors.location ? 'error' : ''"
                 :help="kitErrors.location"
             >
@@ -740,7 +763,12 @@ function confirmForceDeleteKit(): void {
         <a-form v-if="inspectingKit" layout="vertical">
             <a-row :gutter="12">
                 <a-col :xs="24" :sm="10">
-                    <a-form-item label="Tanggal Cek" required>
+                    <a-form-item
+                        label="Tanggal Cek"
+                        :required="needsRequiredMark(isValidDateString(inspectForm.inspected_at), inspectErrors.inspected_at)"
+                        :validate-status="inspectErrors.inspected_at ? 'error' : ''"
+                        :help="inspectErrors.inspected_at"
+                    >
                         <a-input v-model:value="inspectForm.inspected_at" type="date" />
                     </a-form-item>
                 </a-col>
@@ -836,7 +864,12 @@ function confirmForceDeleteKit(): void {
         <a-form layout="vertical">
             <a-row :gutter="12">
                 <a-col :xs="24" :sm="10">
-                    <a-form-item label="Tanggal Isi Ulang" required>
+                    <a-form-item
+                        label="Tanggal Isi Ulang"
+                        :required="needsRequiredMark(isValidDateString(refillForm.refilled_at), refillErrors.refilled_at)"
+                        :validate-status="refillErrors.refilled_at ? 'error' : ''"
+                        :help="refillErrors.refilled_at"
+                    >
                         <a-input v-model:value="refillForm.refilled_at" type="date" />
                     </a-form-item>
                 </a-col>

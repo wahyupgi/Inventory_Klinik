@@ -16,6 +16,13 @@ import EmptyState from '@/Components/EmptyState.vue';
 import ExportMenuButton from '@/Components/ExportMenuButton.vue';
 import ActionIconButton from '@/Components/ActionIconButton.vue';
 import { useBreakpoint } from '@/Composables/useBreakpoint';
+import {
+    isValidDateString,
+    isValidOption,
+    needsRequiredMark,
+    useAutoClearErrors,
+    useAutoClearLineErrors,
+} from '@/Composables/useFormFieldValidation';
 import { usePermissions } from '@/Composables/usePermissions';
 import type {
     DocumentStatusValue,
@@ -76,6 +83,12 @@ const form = reactive({
     notes: '',
     items: [] as LineDraft[],
 });
+
+useAutoClearErrors(formErrors, {
+    issue_date: () => form.issue_date,
+    issue_type: () => form.issue_type,
+});
+useAutoClearLineErrors(formErrors, () => form.items);
 
 const statusMeta: Record<DocumentStatusValue, { label: string; color: string }> = {
     draft: { label: 'Draft', color: 'default' },
@@ -448,7 +461,7 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
                 <a-col :xs="24" :sm="10">
                     <a-form-item
                         label="Tanggal"
-                        required
+                        :required="needsRequiredMark(isValidDateString(form.issue_date), formErrors.issue_date)"
                         :validate-status="formErrors.issue_date ? 'error' : ''"
                         :help="formErrors.issue_date"
                     >
@@ -456,7 +469,12 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
                     </a-form-item>
                 </a-col>
                 <a-col :xs="24" :sm="14">
-                    <a-form-item label="Keperluan" required>
+                    <a-form-item
+                        label="Keperluan"
+                        :required="needsRequiredMark(isValidOption(form.issue_type, ['clinic_use', 'damaged', 'expired_disposal'] as const), formErrors.issue_type)"
+                        :validate-status="formErrors.issue_type ? 'error' : ''"
+                        :help="formErrors.issue_type"
+                    >
                         <a-select v-model:value="form.issue_type" :options="nurseIssueTypes" />
                     </a-form-item>
                 </a-col>

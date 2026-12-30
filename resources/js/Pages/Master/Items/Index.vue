@@ -12,6 +12,17 @@ import {
 import type { TableProps } from 'ant-design-vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import { useBreakpoint } from '@/Composables/useBreakpoint';
+import {
+    clearErrorKey,
+    isPositiveId,
+    isValidCode,
+    isValidNumber,
+    isValidOption,
+    isValidText,
+    ITEM_TYPE_VALUES,
+    needsRequiredMark,
+    useAutoClearErrors,
+} from '@/Composables/useFormFieldValidation';
 import { usePermissions } from '@/Composables/usePermissions';
 import type {
     CategoryRef,
@@ -75,6 +86,32 @@ const form = reactive({
     is_active: true,
     unit_conversions: [] as Array<{ from_unit_id: number | undefined; conversion_factor: number }>,
 });
+
+useAutoClearErrors(formErrors, {
+    item_type: () => form.item_type,
+    category_id: () => form.category_id,
+    sku: () => form.sku,
+    barcode: () => form.barcode,
+    name: () => form.name,
+    generic_name: () => form.generic_name,
+    base_unit_id: () => form.base_unit_id,
+    min_stock: () => form.min_stock,
+    max_stock: () => form.max_stock,
+    track_batch: () => form.track_batch,
+    storage_requirement: () => form.storage_requirement,
+});
+
+watch(
+    [() => form.min_stock, () => form.max_stock],
+    ([minStock, maxStock]) => {
+        if (
+            formErrors.value.max_stock &&
+            (maxStock === null || maxStock === undefined || Number(maxStock) >= Number(minStock))
+        ) {
+            clearErrorKey(formErrors, 'max_stock');
+        }
+    }
+);
 
 const itemTypeOptions = [
     { label: 'Obat-obatan', value: 'medicine' },
@@ -527,7 +564,7 @@ function isLowStock(record: ItemRecord): boolean {
                     <a-col :xs="24" :sm="12">
                         <a-form-item
                             label="Tipe Barang"
-                            required
+                            :required="needsRequiredMark(isValidOption(form.item_type, ITEM_TYPE_VALUES), formErrors.item_type)"
                             :validate-status="formErrors.item_type ? 'error' : ''"
                             :help="formErrors.item_type"
                         >
@@ -541,7 +578,13 @@ function isLowStock(record: ItemRecord): boolean {
                     <a-col :xs="24" :sm="12">
                         <a-form-item
                             label="Kategori"
-                            required
+                            :required="
+                                needsRequiredMark(
+                                    isPositiveId(form.category_id) &&
+                                        filteredFormCategories.some((c) => c.id === form.category_id),
+                                    formErrors.category_id
+                                )
+                            "
                             :validate-status="formErrors.category_id ? 'error' : ''"
                             :help="formErrors.category_id"
                         >
@@ -568,7 +611,7 @@ function isLowStock(record: ItemRecord): boolean {
                     <a-col :xs="24" :sm="12">
                         <a-form-item
                             label="SKU"
-                            required
+                            :required="needsRequiredMark(isValidCode(form.sku, 60), formErrors.sku)"
                             :validate-status="formErrors.sku ? 'error' : ''"
                             :help="formErrors.sku"
                         >
@@ -600,7 +643,7 @@ function isLowStock(record: ItemRecord): boolean {
                     <a-col :xs="24" :sm="14">
                         <a-form-item
                             label="Nama Barang"
-                            required
+                            :required="needsRequiredMark(isValidText(form.name, { max: 200 }), formErrors.name)"
                             :validate-status="formErrors.name ? 'error' : ''"
                             :help="formErrors.name"
                         >
@@ -622,7 +665,7 @@ function isLowStock(record: ItemRecord): boolean {
                     <a-col :xs="24" :sm="8">
                         <a-form-item
                             label="Satuan Dasar"
-                            required
+                            :required="needsRequiredMark(isPositiveId(form.base_unit_id), formErrors.base_unit_id)"
                             :validate-status="formErrors.base_unit_id ? 'error' : ''"
                             :help="formErrors.base_unit_id"
                         >
@@ -646,7 +689,7 @@ function isLowStock(record: ItemRecord): boolean {
                     <a-col :xs="12" :sm="8">
                         <a-form-item
                             label="Stok Minimum"
-                            required
+                            :required="needsRequiredMark(isValidNumber(form.min_stock, { min: 0 }), formErrors.min_stock)"
                             :validate-status="formErrors.min_stock ? 'error' : ''"
                             :help="formErrors.min_stock"
                         >
