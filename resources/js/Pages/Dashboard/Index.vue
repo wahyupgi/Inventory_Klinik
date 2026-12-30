@@ -3,16 +3,9 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import dayjs, { type Dayjs } from 'dayjs';
 import type { ChartData, ChartOptions } from 'chart.js';
-import {
-    AlertOutlined,
-    ClockCircleOutlined,
-    HeartOutlined,
-    RightOutlined,
-    SafetyCertificateOutlined,
-    SyncOutlined,
-} from '@ant-design/icons-vue';
+import { RightOutlined, SyncOutlined } from '@ant-design/icons-vue';
 import PageHeader from '@/Components/PageHeader.vue';
-import StatCard from '@/Components/StatCard.vue';
+import ClinicNavIcon from '@/Components/ClinicNavIcon.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import ChartCanvas from '@/Components/ChartCanvas.vue';
 import { useBreakpoint } from '@/Composables/useBreakpoint';
@@ -196,7 +189,23 @@ onUnmounted(() => {
     document.removeEventListener('visibilitychange', handleVisibilityChange);
 });
 
-/* ---------- KPI Computed Descriptions ---------- */
+/* ---------- KPI Clinical Focus Cards ---------- */
+type MonitorTone = 'success' | 'warning' | 'danger';
+type MonitorIcon = 'stocks' | 'expiry' | 'p3k';
+
+interface DashboardMonitorItem {
+    key: string;
+    label: string;
+    value: number;
+    unit: string;
+    statusLabel: string;
+    description: string;
+    tone: MonitorTone;
+    icon: MonitorIcon;
+    clickable: boolean;
+    onClick: () => void;
+}
+
 const rangeLabel = computed(() => props.periodLabel || dayjs().format('MMMM YYYY'));
 const clinicSupplyLowCount = computed(() => props.metrics.clinic_supply_low_stock_items ?? 0);
 const clinicSupplyTotalCount = computed(() => props.metrics.clinic_supply_total_items ?? 0);
@@ -204,23 +213,161 @@ const expiryTotalCount = computed(
     () => props.metrics.expired_batches + props.metrics.near_expiry_batches
 );
 
-const visitsKpiDescription = computed(() => {
+const heroVisitsDescription = computed(
+    () => `${props.metrics.visits_with_medicine_in_period} diberi obat`
+);
+
+const heroVisitsBadge = computed(() => {
     if (props.isCurrentPeriod) {
-        return `${props.metrics.visits_with_medicine_in_period} diberi obat • Hari ini: ${props.metrics.visits_today}`;
+        return `Hari ini ${props.metrics.visits_today}`;
     }
-    const withoutMed = Math.max(
+    const withoutMedicine = Math.max(
         0,
         props.metrics.visits_in_period - props.metrics.visits_with_medicine_in_period
     );
-    return `${props.metrics.visits_with_medicine_in_period} diberi obat • ${withoutMed} tanpa obat`;
+    return `${withoutMedicine} tanpa obat`;
 });
 
-const stockKpiDescription = computed(() => {
-    if (clinicSupplyLowCount.value > 0) {
-        return `Obat & alkes menipis • +${clinicSupplyLowCount.value} barang klinik`;
+const visitSparkline = computed(() => {
+    const values = props.charts.visitTrend.total ?? [];
+    if (values.length < 2 || !values.some((v) => v > 0)) {
+        return null;
     }
-    return 'Obat & alkes di bawah stok minimum';
+
+    const paddingX = 3;
+    const widthSpan = 82;
+    const bottomY = 25;
+    const heightSpan = 21;
+    const max = Math.max(...values, 1);
+
+    const points = values.map((v, i) => ({
+        x: Number((paddingX + (i / (values.length - 1)) * widthSpan).toFixed(2)),
+        y: Number((bottomY - (v / max) * heightSpan).toFixed(2)),
+    }));
+
+    const linePath = points
+        .map((pt, idx) => `${idx === 0 ? 'M' : 'L'}${pt.x},${pt.y}`)
+        .join(' ');
+    const first = points[0];
+    const last = points[points.length - 1];
+    const areaPath = `${linePath} L${last.x},${bottomY} L${first.x},${bottomY} Z`;
+
+    return {
+        linePath,
+        areaPath,
+        lastPoint: last,
+    };
 });
+
+const monitorKpis = computed<DashboardMonitorItem[]>(() => {
+    const hasLowStock = props.metrics.low_stock_items > 0 || clinicSupplyLowCount.value > 0;
+    let lowStockDescription = 'Semua obat & alkes di atas batas minimum';
+    if (props.metrics.low_stock_items > 0 && clinicSupplyLowCount.value > 0) {
+        lowStockDescription = `Obat & alkes menipis · +${clinicSupplyLowCount.value} barang klinik`;
+    } else if (props.metrics.low_stock_items === 0 && clinicSupplyLowCount.value > 0) {
+        lowStockDescription = `Obat & alkes aman · +${clinicSupplyLowCount.value} barang klinik menipis`;
+    } else if (props.metrics.low_stock_items > 0) {
+        lowStockDescription = 'Obat & alkes di bawah batas minimum';
+    }
+
+    let expiryTone: MonitorTone = 'success';
+    let expiryStatusLabel = 'Aman';
+    let expiryDescription = `Tidak ada batch kedaluwarsa dalam ${props.warningDays} hari`;
+    if (props.metrics.expired_batches > 0) {
+        expiryTone = 'danger';
+        expiryStatusLabel = 'Ada kedaluwarsa';
+        expiryDescription = `${props.metrics.expired_batches} lewat batas · ${props.metrics.near_expiry_batches} dalam ≤ ${props.warningDays} hari`;
+    } else if (props.metrics.near_expiry_batches > 0) {
+        expiryTone = 'warning';
+        expiryStatusLabel = `≤ ${props.warningDays} hari`;
+        expiryDescription = `${props.metrics.near_expiry_batches} batch mendekati batas ≤ ${props.warningDays} hari`;
+    }
+
+    const hasP3kAttention = props.metrics.p3k_needs_attention > 0;
+
+    return [
+        {
+            key: 'low-stock',
+            label: 'Stok Menipis',
+            value: props.metrics.low_stock_items,
+            unit: 'item',
+            statusLabel: hasLowStock ? 'Perlu restok' : 'Aman',
+            description: lowStockDescription,
+            tone: hasLowStock ? 'warning' : 'success',
+            icon: 'stocks',
+            clickable: canViewStocks.value,
+            onClick: () => goIf(canViewStocks.value, 'inventory.stocks.index', { tab: 'low' }),
+        },
+        {
+            key: 'expiry',
+            label: 'Pantauan Kedaluwarsa',
+            value: expiryTotalCount.value,
+            unit: 'batch',
+            statusLabel: expiryStatusLabel,
+            description: expiryDescription,
+            tone: expiryTone,
+            icon: 'expiry',
+            clickable: canViewStocks.value,
+            onClick: () => goIf(canViewStocks.value, 'inventory.stocks.index', { tab: 'expiry' }),
+        },
+        {
+            key: 'p3k',
+            label: 'Kotak P3K',
+            value: props.metrics.p3k_needs_attention,
+            unit: 'kotak',
+            statusLabel: hasP3kAttention ? 'Perlu cek' : 'Lengkap',
+            description: hasP3kAttention
+                ? `Perlu perhatian dari ${props.metrics.p3k_total} kotak aktif`
+                : `${props.metrics.p3k_total} kotak aktif siap pakai`,
+            tone: hasP3kAttention ? 'warning' : 'success',
+            icon: 'p3k',
+            clickable: canViewP3k.value,
+            onClick: () => goIf(canViewP3k.value, 'first-aid-kits.index'),
+        },
+    ];
+});
+
+const monitorCardClasses: Record<MonitorTone, string> = {
+    success:
+        'border-slate-200/85 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-[#111827] dark:hover:border-slate-700',
+    warning:
+        'border-amber-200/90 bg-amber-50/40 hover:border-amber-300 dark:border-amber-800/60 dark:bg-amber-950/20 dark:hover:border-amber-700/80',
+    danger:
+        'border-rose-200/90 bg-rose-50/45 hover:border-rose-300 dark:border-rose-800/60 dark:bg-rose-950/25 dark:hover:border-rose-700/80',
+};
+
+const monitorBarClasses: Record<MonitorTone, string> = {
+    success: 'bg-emerald-500/45 dark:bg-emerald-400/40',
+    warning: 'bg-amber-500',
+    danger: 'bg-rose-500',
+};
+
+const monitorIconClasses: Record<MonitorTone, string> = {
+    success: 'text-slate-500 dark:text-slate-400',
+    warning: 'text-amber-600 dark:text-amber-400',
+    danger: 'text-rose-600 dark:text-rose-400',
+};
+
+const monitorPillClasses: Record<MonitorTone, string> = {
+    success:
+        'border-emerald-200/80 bg-emerald-50/70 text-emerald-700 dark:border-emerald-900/70 dark:bg-emerald-950/40 dark:text-emerald-300',
+    warning:
+        'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300',
+    danger:
+        'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-300',
+};
+
+const monitorDotClasses: Record<MonitorTone, string> = {
+    success: 'bg-emerald-500',
+    warning: 'bg-amber-500',
+    danger: 'bg-rose-500',
+};
+
+const monitorValueClasses: Record<MonitorTone, string> = {
+    success: 'text-slate-700 dark:text-slate-200',
+    warning: 'text-amber-700 dark:text-amber-300',
+    danger: 'text-rose-600 dark:text-rose-400',
+};
 
 /* ---------- Shared Chart Styling ---------- */
 const textColor = computed(() => (isDark.value ? '#cbd5e1' : '#475569'));
@@ -511,75 +658,211 @@ function goIf(allowed: boolean, routeName: string, params: Record<string, string
         </template>
     </PageHeader>
 
-    <!-- Row 1: 4 Actionable KPI Cards -->
-    <a-row :gutter="[{ xs: 12, sm: 16 }, { xs: 12, sm: 16 }]" class="mb-4">
-        <a-col :xs="12" :sm="12" :xl="6">
+    <!-- Row 1: Editorial Highlight & Operational Monitor Cards -->
+    <section
+        aria-label="Ringkasan indikator utama klinik"
+        class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4"
+    >
+        <!-- Hero Card: Kunjungan Klinik -->
+        <component
+            :is="canViewVisits ? 'button' : 'div'"
+            :type="canViewVisits ? 'button' : undefined"
+            class="group relative flex h-full w-full flex-col justify-between overflow-hidden rounded-xl border border-[#1a437e]/60 bg-gradient-to-br from-[#0f2952] via-[#143970] to-[#0d2448] px-4 py-3.5 text-left text-white shadow-xs transition-all duration-150 sm:px-5 sm:py-4 dark:border-[#1e4682]/60 dark:from-[#0f2240] dark:via-[#142f59] dark:to-[#0c1b33]"
+            :class="
+                canViewVisits
+                    ? 'cursor-pointer hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60'
+                    : ''
+            "
+            @click="canViewVisits ? goIf(canViewVisits, 'patient-visits.index') : undefined"
+        >
             <div
-                class="h-full transition"
-                :class="canViewVisits ? 'cursor-pointer hover:-translate-y-0.5' : ''"
-                @click="goIf(canViewVisits, 'patient-visits.index')"
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(56,189,248,0.22),transparent_60%)]"
+            />
+            <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                class="pointer-events-none absolute top-3.5 right-3.5 text-sky-200 opacity-15"
             >
-                <StatCard
-                    :title="`Kunjungan (${rangeLabel})`"
-                    :value="props.metrics.visits_in_period"
-                    :description="visitsKpiDescription"
-                    tone="primary"
-                    :icon="HeartOutlined"
-                />
+                <path d="M8 0v16M0 8h16" stroke="currentColor" stroke-width="1" />
+            </svg>
+
+            <div class="relative z-10 flex items-center justify-between gap-2">
+                <div class="flex min-w-0 items-center gap-1.5">
+                    <ClinicNavIcon name="visits" size="sm" class="text-sky-300" />
+                    <span class="truncate text-xs tracking-[0.01em] text-sky-100/90">
+                        Kunjungan Klinik
+                    </span>
+                </div>
+                <span
+                    class="shrink-0 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[10.5px] text-sky-100"
+                >
+                    {{ rangeLabel }}
+                </span>
             </div>
-        </a-col>
-        <a-col :xs="12" :sm="12" :xl="6">
+
+            <div class="relative z-10 mt-3 flex items-end justify-between gap-2">
+                <div class="flex items-baseline gap-1.5">
+                    <span
+                        class="text-[30px] leading-none font-bold tracking-tight tabular-nums text-white sm:text-[32px]"
+                    >
+                        {{ formatQty(props.metrics.visits_in_period) }}
+                    </span>
+                    <span class="text-xs text-sky-200/75">pasien</span>
+                </div>
+
+                <svg
+                    v-if="visitSparkline"
+                    viewBox="0 0 88 28"
+                    class="h-7 w-[88px] shrink-0 overflow-visible"
+                    aria-hidden="true"
+                >
+                    <defs>
+                        <linearGradient id="visit-sparkline-fill" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.34" />
+                            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
+                        </linearGradient>
+                    </defs>
+                    <path :d="visitSparkline.areaPath" fill="url(#visit-sparkline-fill)" />
+                    <path
+                        :d="visitSparkline.linePath"
+                        fill="none"
+                        stroke="#38bdf8"
+                        stroke-width="1.75"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                    />
+                    <circle
+                        :cx="visitSparkline.lastPoint.x"
+                        :cy="visitSparkline.lastPoint.y"
+                        r="2.2"
+                        fill="#7dd3fc"
+                    />
+                </svg>
+            </div>
+
             <div
-                class="h-full transition"
-                :class="canViewStocks ? 'cursor-pointer hover:-translate-y-0.5' : ''"
-                @click="goIf(canViewStocks, 'inventory.stocks.index', { tab: 'low' })"
+                class="relative z-10 mt-3.5 flex items-center justify-between gap-2 border-t border-white/12 pt-2.5 text-[11px] text-sky-100/80"
             >
-                <StatCard
-                    title="Perlu Ambil Stok"
-                    :value="props.metrics.low_stock_items"
-                    :description="stockKpiDescription"
-                    :tone="props.metrics.low_stock_items > 0 || clinicSupplyLowCount > 0 ? 'warning' : 'success'"
-                    :icon="AlertOutlined"
-                />
+                <span class="truncate">{{ heroVisitsDescription }} · {{ heroVisitsBadge }}</span>
+                <svg
+                    v-if="canViewVisits"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                    class="h-3.5 w-3.5 shrink-0 text-sky-200/70 transition-all duration-150 group-hover:translate-x-0.5 group-hover:text-white"
+                >
+                    <path d="M3.5 8h9" />
+                    <path d="M8.5 4l4 4-4 4" />
+                </svg>
             </div>
-        </a-col>
-        <a-col :xs="12" :sm="12" :xl="6">
+        </component>
+
+        <!-- Operational Monitor Cards -->
+        <component
+            :is="item.clickable ? 'button' : 'div'"
+            v-for="item in monitorKpis"
+            :key="item.key"
+            :type="item.clickable ? 'button' : undefined"
+            class="group relative flex h-full w-full flex-col justify-between overflow-hidden rounded-xl border px-4 py-3.5 text-left shadow-xs transition-all duration-150 sm:px-5 sm:py-4"
+            :class="[
+                monitorCardClasses[item.tone],
+                item.clickable
+                    ? 'cursor-pointer hover:-translate-y-0.5 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40'
+                    : '',
+            ]"
+            @click="item.clickable ? item.onClick() : undefined"
+        >
+            <span
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-y-3 left-0 w-[3px] rounded-r-full"
+                :class="monitorBarClasses[item.tone]"
+            />
+
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex min-w-0 items-center gap-1.5">
+                    <ClinicNavIcon
+                        v-if="item.icon === 'stocks' || item.icon === 'p3k'"
+                        :name="item.icon"
+                        size="sm"
+                        :class="monitorIconClasses[item.tone]"
+                    />
+                    <span
+                        v-else
+                        class="anticon clinic-nav-icon clinic-nav-icon--sm"
+                        :class="monitorIconClasses[item.tone]"
+                        aria-hidden="true"
+                    >
+                        <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.75"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        >
+                            <circle cx="12" cy="12" r="8.5" fill="currentColor" fill-opacity="0.18" />
+                            <path d="M12 7.5V12L15 13.8" />
+                        </svg>
+                    </span>
+                    <span class="truncate text-xs text-slate-600 dark:text-slate-300">
+                        {{ item.label }}
+                    </span>
+                </div>
+
+                <span
+                    class="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px]"
+                    :class="monitorPillClasses[item.tone]"
+                >
+                    <span
+                        aria-hidden="true"
+                        class="h-1.5 w-1.5 rounded-full"
+                        :class="monitorDotClasses[item.tone]"
+                    />
+                    {{ item.statusLabel }}
+                </span>
+            </div>
+
+            <div class="mt-3 flex items-baseline gap-1.5">
+                <span
+                    class="text-[30px] leading-none font-bold tracking-tight tabular-nums sm:text-[32px]"
+                    :class="monitorValueClasses[item.tone]"
+                >
+                    {{ formatQty(item.value) }}
+                </span>
+                <span class="text-xs text-slate-400 dark:text-slate-500">
+                    {{ item.unit }}
+                </span>
+            </div>
+
             <div
-                class="h-full transition"
-                :class="canViewStocks ? 'cursor-pointer hover:-translate-y-0.5' : ''"
-                @click="goIf(canViewStocks, 'inventory.stocks.index', { tab: 'expiry' })"
+                class="mt-3.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-[11px] text-slate-500 dark:border-slate-800/80 dark:text-slate-400"
             >
-                <StatCard
-                    :title="`Kadaluarsa / ≤ ${props.warningDays} Hari`"
-                    :value="expiryTotalCount"
-                    :description="`${props.metrics.expired_batches} sudah lewat • ${props.metrics.near_expiry_batches} segera`"
-                    :tone="
-                        props.metrics.expired_batches > 0
-                            ? 'danger'
-                            : props.metrics.near_expiry_batches > 0
-                              ? 'warning'
-                              : 'success'
-                    "
-                    :icon="ClockCircleOutlined"
-                />
+                <span class="truncate">{{ item.description }}</span>
+                <svg
+                    v-if="item.clickable"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                    class="h-3.5 w-3.5 shrink-0 text-slate-400 opacity-50 transition-all duration-150 group-hover:translate-x-0.5 group-hover:text-blue-600 group-hover:opacity-100 dark:text-slate-500 dark:group-hover:text-sky-400"
+                >
+                    <path d="M3.5 8h9" />
+                    <path d="M8.5 4l4 4-4 4" />
+                </svg>
             </div>
-        </a-col>
-        <a-col :xs="12" :sm="12" :xl="6">
-            <div
-                class="h-full transition"
-                :class="canViewP3k ? 'cursor-pointer hover:-translate-y-0.5' : ''"
-                @click="goIf(canViewP3k, 'first-aid-kits.index')"
-            >
-                <StatCard
-                    title="Kotak P3K Perlu Perhatian"
-                    :value="props.metrics.p3k_needs_attention"
-                    :description="`Dari ${props.metrics.p3k_total} kotak P3K aktif di pabrik`"
-                    :tone="props.metrics.p3k_needs_attention > 0 ? 'warning' : 'success'"
-                    :icon="SafetyCertificateOutlined"
-                />
-            </div>
-        </a-col>
-    </a-row>
+        </component>
+    </section>
 
     <!-- Row 2: 2 Focused Analytics Cards -->
     <a-row :gutter="[16, 16]" class="mb-4">
