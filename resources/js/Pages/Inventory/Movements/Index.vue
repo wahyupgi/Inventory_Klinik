@@ -148,13 +148,15 @@ function formatDateTime(value: string | null): string {
         subtitle="Buku besar (ledger) mutasi stok append-only yang merekam setiap pergerakan masuk, keluar, penyesuaian, dan reversal."
     />
 
-    <a-row :gutter="[16, 16]" class="mb-5">
+    <a-row :gutter="[{ xs: 12, sm: 16 }, { xs: 12, sm: 16 }]" class="mb-5">
         <a-col :xs="24" :sm="12" :xl="6">
             <StatCard
+                variant="hero"
                 title="Total Mutasi"
                 :value="props.summary.total_movements"
-                description="Jumlah catatan sesuai filter"
-                tone="primary"
+                suffix="catatan"
+                badge="Sesuai filter"
+                description="Jumlah pergerakan stok tercatat"
                 :icon="HistoryOutlined"
             />
         </a-col>
@@ -162,8 +164,9 @@ function formatDateTime(value: string | null): string {
             <StatCard
                 title="Total Masuk"
                 :value="props.summary.total_in"
-                description="Akumulasi mutasi positif"
+                suffix="unit"
                 tone="success"
+                description="Akumulasi mutasi penambahan stok"
                 :icon="ArrowDownOutlined"
             />
         </a-col>
@@ -171,8 +174,9 @@ function formatDateTime(value: string | null): string {
             <StatCard
                 title="Total Keluar"
                 :value="props.summary.total_out"
-                description="Akumulasi mutasi negatif"
-                tone="danger"
+                suffix="unit"
+                tone="default"
+                description="Akumulasi mutasi pengurangan stok"
                 :icon="ArrowUpOutlined"
             />
         </a-col>
@@ -180,8 +184,9 @@ function formatDateTime(value: string | null): string {
             <StatCard
                 title="Perubahan Bersih"
                 :value="props.summary.net_change"
-                description="Selisih masuk dikurangi keluar"
+                suffix="unit"
                 :tone="props.summary.net_change < 0 ? 'warning' : 'primary'"
+                description="Selisih stok masuk dikurangi keluar"
                 :icon="InboxOutlined"
             />
         </a-col>

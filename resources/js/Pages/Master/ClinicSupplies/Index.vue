@@ -4,7 +4,6 @@ import { Head, router } from '@inertiajs/vue3';
 import { message, type TableProps } from 'ant-design-vue';
 import dayjs from 'dayjs';
 import {
-    AppstoreOutlined,
     ArrowDownOutlined,
     ArrowUpOutlined,
     CopyOutlined,
@@ -865,43 +864,53 @@ function confirmForceDeleteItem(): void {
     </PageHeader>
 
     <!-- Summary Strip -->
-    <a-row :gutter="[12, 12]" class="mb-4">
-        <a-col :xs="12" :lg="6">
+    <a-row :gutter="[{ xs: 12, sm: 16 }, { xs: 12, sm: 16 }]" class="mb-4">
+        <a-col :xs="24" :sm="12" :xl="6">
             <StatCard
-                title="Jenis Barang"
+                variant="hero"
+                title="Jenis Barang Klinik"
                 :value="props.summary.total_items"
-                :description="`${props.summary.low_stock_items} habis / menipis`"
-                tone="primary"
-                :icon="AppstoreOutlined"
+                suffix="item"
+                :badge="
+                    props.summary.low_stock_items > 0
+                        ? `${props.summary.low_stock_items} menipis`
+                        : 'Stok aman'
+                "
+                :description="
+                    props.summary.low_stock_items > 0
+                        ? `${props.summary.low_stock_items} item habis atau menipis`
+                        : 'Seluruh item di atas batas minimum'
+                "
+                nav-icon="clinic-supplies"
             />
         </a-col>
-        <a-col :xs="12" :lg="6">
+        <a-col :xs="24" :sm="12" :xl="6">
             <StatCard
-                title="Total Stok"
+                title="Total Stok Tersedia"
                 :value="formatQty(props.summary.total_stock_units)"
                 suffix="unit"
-                description="Total seluruh barang klinik"
-                tone="default"
+                tone="primary"
+                description="Akumulasi saldo seluruh barang klinik"
                 :icon="InboxOutlined"
             />
         </a-col>
-        <a-col :xs="12" :lg="6">
+        <a-col :xs="24" :sm="12" :xl="6">
             <StatCard
                 title="Barang Masuk"
                 :value="formatQty(props.summary.month_in)"
                 suffix="unit"
-                description="Total barang masuk tercatat"
                 tone="success"
+                description="Total penerimaan barang tercatat"
                 :icon="ArrowDownOutlined"
             />
         </a-col>
-        <a-col :xs="12" :lg="6">
+        <a-col :xs="24" :sm="12" :xl="6">
             <StatCard
                 title="Barang Keluar"
                 :value="formatQty(props.summary.month_out)"
                 suffix="unit"
-                description="Total barang keluar tercatat"
-                tone="danger"
+                tone="default"
+                description="Total pemakaian barang tercatat"
                 :icon="ArrowUpOutlined"
             />
         </a-col>

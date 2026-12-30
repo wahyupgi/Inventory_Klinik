@@ -198,7 +198,6 @@ interface DashboardMonitorItem {
     label: string;
     value: number;
     unit: string;
-    statusLabel: string;
     description: string;
     tone: MonitorTone;
     icon: MonitorIcon;
@@ -271,15 +270,12 @@ const monitorKpis = computed<DashboardMonitorItem[]>(() => {
     }
 
     let expiryTone: MonitorTone = 'success';
-    let expiryStatusLabel = 'Aman';
     let expiryDescription = `Tidak ada batch kedaluwarsa dalam ${props.warningDays} hari`;
     if (props.metrics.expired_batches > 0) {
         expiryTone = 'danger';
-        expiryStatusLabel = 'Ada kedaluwarsa';
         expiryDescription = `${props.metrics.expired_batches} lewat batas · ${props.metrics.near_expiry_batches} dalam ≤ ${props.warningDays} hari`;
     } else if (props.metrics.near_expiry_batches > 0) {
         expiryTone = 'warning';
-        expiryStatusLabel = `≤ ${props.warningDays} hari`;
         expiryDescription = `${props.metrics.near_expiry_batches} batch mendekati batas ≤ ${props.warningDays} hari`;
     }
 
@@ -291,7 +287,6 @@ const monitorKpis = computed<DashboardMonitorItem[]>(() => {
             label: 'Stok Menipis',
             value: props.metrics.low_stock_items,
             unit: 'item',
-            statusLabel: hasLowStock ? 'Perlu restok' : 'Aman',
             description: lowStockDescription,
             tone: hasLowStock ? 'warning' : 'success',
             icon: 'stocks',
@@ -303,7 +298,6 @@ const monitorKpis = computed<DashboardMonitorItem[]>(() => {
             label: 'Pantauan Kedaluwarsa',
             value: expiryTotalCount.value,
             unit: 'batch',
-            statusLabel: expiryStatusLabel,
             description: expiryDescription,
             tone: expiryTone,
             icon: 'expiry',
@@ -315,7 +309,6 @@ const monitorKpis = computed<DashboardMonitorItem[]>(() => {
             label: 'Kotak P3K',
             value: props.metrics.p3k_needs_attention,
             unit: 'kotak',
-            statusLabel: hasP3kAttention ? 'Perlu cek' : 'Lengkap',
             description: hasP3kAttention
                 ? `Perlu perhatian dari ${props.metrics.p3k_total} kotak aktif`
                 : `${props.metrics.p3k_total} kotak aktif siap pakai`,
@@ -346,21 +339,6 @@ const monitorIconClasses: Record<MonitorTone, string> = {
     success: 'text-slate-500 dark:text-slate-400',
     warning: 'text-amber-600 dark:text-amber-400',
     danger: 'text-rose-600 dark:text-rose-400',
-};
-
-const monitorPillClasses: Record<MonitorTone, string> = {
-    success:
-        'border-emerald-200/80 bg-emerald-50/70 text-emerald-700 dark:border-emerald-900/70 dark:bg-emerald-950/40 dark:text-emerald-300',
-    warning:
-        'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300',
-    danger:
-        'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-300',
-};
-
-const monitorDotClasses: Record<MonitorTone, string> = {
-    success: 'bg-emerald-500',
-    warning: 'bg-amber-500',
-    danger: 'bg-rose-500',
 };
 
 const monitorValueClasses: Record<MonitorTone, string> = {
@@ -816,18 +794,6 @@ function goIf(allowed: boolean, routeName: string, params: Record<string, string
                         {{ item.label }}
                     </span>
                 </div>
-
-                <span
-                    class="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px]"
-                    :class="monitorPillClasses[item.tone]"
-                >
-                    <span
-                        aria-hidden="true"
-                        class="h-1.5 w-1.5 rounded-full"
-                        :class="monitorDotClasses[item.tone]"
-                    />
-                    {{ item.statusLabel }}
-                </span>
             </div>
 
             <div class="mt-3 flex items-baseline gap-1.5">

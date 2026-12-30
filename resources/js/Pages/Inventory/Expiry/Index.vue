@@ -192,50 +192,58 @@ function formatDate(value: string | null): string {
         :subtitle="`Ambang aktif: Kritis ≤ ${props.thresholds.critical_days} hr • Peringatan ≤ ${props.thresholds.warning_days} hr • Awal ≤ ${props.thresholds.notice_days} hr.`"
     />
 
-    <a-row :gutter="[16, 16]" class="mb-5">
+    <a-row :gutter="[{ xs: 12, sm: 16 }, { xs: 12, sm: 16 }]" class="mb-5">
         <a-col :xs="24" :sm="12" :xl="6">
-            <div class="cursor-pointer transition hover:opacity-90" @click="selectBucket('expired')">
-                <StatCard
-                    title="Sudah Kedaluwarsa"
-                    :value="props.summary.expired"
-                    description="Diblokir otomatis dari pengeluaran"
-                    :tone="props.summary.expired > 0 ? 'danger' : 'success'"
-                    :icon="StopOutlined"
-                />
-            </div>
+            <StatCard
+                title="Sudah Kedaluwarsa"
+                :value="props.summary.expired"
+                suffix="batch"
+                :tone="props.summary.expired > 0 ? 'danger' : 'success'"
+                description="Diblokir otomatis dari pengeluaran"
+                :icon="StopOutlined"
+                clickable
+                :active="filterState.bucket === 'expired'"
+                @click="selectBucket('expired')"
+            />
         </a-col>
         <a-col :xs="24" :sm="12" :xl="6">
-            <div class="cursor-pointer transition hover:opacity-90" @click="selectBucket('critical')">
-                <StatCard
-                    :title="`Kritis (≤ ${props.thresholds.critical_days} Hari)`"
-                    :value="props.summary.critical"
-                    description="Prioritas utama pengeluaran/tindakan"
-                    :tone="props.summary.critical > 0 ? 'danger' : 'success'"
-                    :icon="ExclamationCircleOutlined"
-                />
-            </div>
+            <StatCard
+                title="Prioritas Kritis"
+                :value="props.summary.critical"
+                suffix="batch"
+                :tone="props.summary.critical > 0 ? 'danger' : 'success'"
+                :description="`≤ ${props.thresholds.critical_days} hari · prioritas utama tindakan`"
+                :icon="ExclamationCircleOutlined"
+                clickable
+                :active="filterState.bucket === 'critical'"
+                @click="selectBucket('critical')"
+            />
         </a-col>
         <a-col :xs="24" :sm="12" :xl="6">
-            <div class="cursor-pointer transition hover:opacity-90" @click="selectBucket('warning')">
-                <StatCard
-                    :title="`Peringatan (≤ ${props.thresholds.warning_days} Hari)`"
-                    :value="props.summary.warning"
-                    description="Segera gunakan sesuai urutan FEFO"
-                    :tone="props.summary.warning > 0 ? 'warning' : 'success'"
-                    :icon="WarningOutlined"
-                />
-            </div>
+            <StatCard
+                title="Mendekati Batas"
+                :value="props.summary.warning"
+                suffix="batch"
+                :tone="props.summary.warning > 0 ? 'warning' : 'success'"
+                :description="`≤ ${props.thresholds.warning_days} hari · segera gunakan sesuai FEFO`"
+                :icon="WarningOutlined"
+                clickable
+                :active="filterState.bucket === 'warning'"
+                @click="selectBucket('warning')"
+            />
         </a-col>
         <a-col :xs="24" :sm="12" :xl="6">
-            <div class="cursor-pointer transition hover:opacity-90" @click="selectBucket('notice')">
-                <StatCard
-                    :title="`Awal (≤ ${props.thresholds.notice_days} Hari)`"
-                    :value="props.summary.notice"
-                    description="Pemantauan awal mendekati ED"
-                    tone="primary"
-                    :icon="ClockCircleOutlined"
-                />
-            </div>
+            <StatCard
+                title="Pemantauan Awal"
+                :value="props.summary.notice"
+                suffix="batch"
+                tone="primary"
+                :description="`≤ ${props.thresholds.notice_days} hari · pemantauan dini mendekati ED`"
+                :icon="ClockCircleOutlined"
+                clickable
+                :active="filterState.bucket === 'notice'"
+                @click="selectBucket('notice')"
+            />
         </a-col>
     </a-row>
 

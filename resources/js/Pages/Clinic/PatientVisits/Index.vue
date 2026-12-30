@@ -10,7 +10,6 @@ import {
     DeleteOutlined,
     EditOutlined,
     EyeOutlined,
-    HeartOutlined,
     MedicineBoxOutlined,
     PlusOutlined,
     ReloadOutlined,
@@ -392,28 +391,32 @@ const handleTableChange: TableProps['onChange'] = (pagination) => {
     <a-row :gutter="[{ xs: 12, sm: 16 }, { xs: 12, sm: 16 }]" class="mb-5">
         <a-col :xs="24" :sm="12" :md="8">
             <StatCard
+                variant="hero"
                 title="Kunjungan Hari Ini"
                 :value="props.summary.today_count"
-                description="Karyawan berobat hari ini"
-                tone="primary"
-                :icon="HeartOutlined"
+                suffix="pasien"
+                badge="Hari ini"
+                description="Karyawan berobat pada hari berjalan"
+                nav-icon="visits"
             />
         </a-col>
         <a-col :xs="24" :sm="12" :md="8">
             <StatCard
                 title="Kunjungan Bulan Ini"
                 :value="props.summary.month_count"
-                description="Total kunjungan bulan berjalan"
-                tone="warning"
+                suffix="pasien"
+                tone="primary"
+                description="Akumulasi kunjungan bulan berjalan"
                 :icon="CalendarOutlined"
             />
         </a-col>
         <a-col :xs="24" :sm="24" :md="8">
             <StatCard
-                title="Diberi Obat (Bulan Ini)"
+                title="Diberi Obat"
                 :value="props.summary.with_medicine_count"
-                description="Kunjungan dengan pemberian obat"
+                suffix="pasien"
                 tone="success"
+                description="Kunjungan dengan pemberian obat klinik"
                 :icon="MedicineBoxOutlined"
             />
         </a-col>

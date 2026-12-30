@@ -10,7 +10,6 @@ import {
     EyeOutlined,
     InboxOutlined,
     PlusOutlined,
-    SafetyCertificateOutlined,
     SearchOutlined,
     WarningOutlined,
 } from '@ant-design/icons-vue';
@@ -459,28 +458,32 @@ function confirmForceDeleteKit(): void {
     <a-row :gutter="[{ xs: 12, sm: 16 }, { xs: 12, sm: 16 }]" class="mb-5">
         <a-col :xs="24" :sm="12" :md="8">
             <StatCard
-                title="Total Kotak P3K Aktif"
+                variant="hero"
+                title="Kotak P3K Aktif"
                 :value="props.summary.total_kits"
-                description="Tersebar di area pabrik"
-                tone="primary"
-                :icon="SafetyCertificateOutlined"
+                suffix="kotak"
+                badge="Aktif"
+                description="Tersebar di seluruh area pabrik"
+                nav-icon="p3k"
             />
         </a-col>
         <a-col :xs="24" :sm="12" :md="8">
             <StatCard
-                title="Waktunya Cek Rutin"
+                title="Jadwal Cek Rutin"
                 :value="props.summary.needs_check"
-                description="Melewati jadwal pengecekan berkala"
+                suffix="kotak"
                 :tone="props.summary.needs_check > 0 ? 'warning' : 'success'"
+                description="Melewati jadwal inspeksi berkala"
                 :icon="ClockCircleOutlined"
             />
         </a-col>
         <a-col :xs="24" :sm="24" :md="8">
             <StatCard
-                title="Perlu Isi Ulang / Perbaikan"
+                title="Perlu Isi Ulang"
                 :value="props.summary.needs_refill"
-                description="Ada isi kurang dari standar atau kotak rusak"
+                suffix="kotak"
                 :tone="props.summary.needs_refill > 0 ? 'danger' : 'success'"
+                description="Isi kurang dari standar atau kondisi rusak"
                 :icon="WarningOutlined"
             />
         </a-col>

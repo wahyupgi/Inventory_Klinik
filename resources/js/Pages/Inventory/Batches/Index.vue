@@ -4,7 +4,6 @@ import { Head, router } from '@inertiajs/vue3';
 import dayjs from 'dayjs';
 import type { TableProps } from 'ant-design-vue';
 import {
-    CheckCircleOutlined,
     HistoryOutlined,
     InboxOutlined,
     LockOutlined,
@@ -211,22 +210,25 @@ function expiryBadgeColor(days: number | null): string {
         subtitle="Kelola status batch obat & BMHP, pindahkan batch bermasalah ke karantina agar otomatis diblokir dari FEFO."
     />
 
-    <a-row :gutter="[16, 16]" class="mb-5">
+    <a-row :gutter="[{ xs: 12, sm: 16 }, { xs: 12, sm: 16 }]" class="mb-5">
         <a-col :xs="24" :sm="12" :xl="6">
             <StatCard
+                variant="hero"
                 title="Batch Aktif"
                 :value="props.summary.active_batches"
+                suffix="batch"
+                badge="Siap FEFO"
                 description="Siap digunakan dalam alokasi FEFO"
-                tone="success"
-                :icon="CheckCircleOutlined"
+                nav-icon="stocks"
             />
         </a-col>
         <a-col :xs="24" :sm="12" :xl="6">
             <StatCard
                 title="Dalam Karantina"
                 :value="props.summary.quarantined_batches"
+                suffix="batch"
+                :tone="props.summary.quarantined_batches > 0 ? 'warning' : 'success'"
                 description="Diblokir sementara dari pengeluaran"
-                :tone="props.summary.quarantined_batches > 0 ? 'warning' : 'default'"
                 :icon="WarningOutlined"
             />
         </a-col>
@@ -234,8 +236,9 @@ function expiryBadgeColor(days: number | null): string {
             <StatCard
                 title="Kedaluwarsa"
                 :value="props.summary.expired_batches"
-                description="Batch bersisa melewati masa edar"
+                suffix="batch"
                 :tone="props.summary.expired_batches > 0 ? 'danger' : 'success'"
+                description="Batch bersisa melewati masa edar"
                 :icon="StopOutlined"
             />
         </a-col>
@@ -243,8 +246,9 @@ function expiryBadgeColor(days: number | null): string {
             <StatCard
                 title="Batch Habis"
                 :value="props.summary.depleted_batches"
-                description="Batch dengan sisa stok 0 unit"
+                suffix="batch"
                 tone="default"
+                description="Batch dengan sisa stok 0 unit"
                 :icon="InboxOutlined"
             />
         </a-col>
