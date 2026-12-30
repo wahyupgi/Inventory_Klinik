@@ -3,11 +3,15 @@ import { computed, reactive, ref, watch } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import dayjs from 'dayjs';
 import {
+    CalendarOutlined,
+    CheckCircleOutlined,
     ClearOutlined,
     DatabaseOutlined,
     DeleteOutlined,
     EditOutlined,
+    HistoryOutlined,
     PlusOutlined,
+    SafetyCertificateOutlined,
     SaveOutlined,
     SyncOutlined,
 } from '@ant-design/icons-vue';
@@ -100,6 +104,56 @@ function deleteCategory(id: number): void {
 const categoriesPage = ref(1);
 const unitsPage = ref(1);
 const departmentsPage = ref(1);
+
+const categoryTableColumns = [
+    { title: 'No', key: 'no', width: 50, align: 'center' as const },
+    { title: 'Nama', dataIndex: 'name', key: 'name' },
+    { title: 'Jenis', dataIndex: 'item_type_label', key: 'item_type_label', width: 120 },
+    { title: 'Barang', dataIndex: 'items_count', key: 'items_count', width: 70 },
+    { title: '', key: 'actions', width: 50 },
+];
+
+const unitTableColumns = [
+    { title: 'No', key: 'no', width: 50, align: 'center' as const },
+    { title: 'Kode', dataIndex: 'code', key: 'code', width: 85 },
+    { title: 'Nama', dataIndex: 'name', key: 'name' },
+    { title: 'Barang', dataIndex: 'items_count', key: 'items_count', width: 70 },
+    { title: '', key: 'actions', width: 50 },
+];
+
+const departmentTableColumns = [
+    { title: 'No', key: 'no', width: 50, align: 'center' as const },
+    { title: 'Nama Bagian / Departemen', dataIndex: 'name', key: 'name' },
+    { title: 'Kunjungan', dataIndex: 'visits_count', key: 'visits_count', width: 95, align: 'center' as const },
+    { title: 'Aksi', key: 'actions', width: 90, align: 'center' as const },
+];
+
+const categoriesPagination = computed(() => ({
+    current: categoriesPage.value,
+    pageSize: 6,
+    showSizeChanger: false,
+    hideOnSinglePage: true,
+}));
+
+const unitsPagination = computed(() => ({
+    current: unitsPage.value,
+    pageSize: 6,
+    showSizeChanger: false,
+    hideOnSinglePage: true,
+}));
+
+const departmentsPagination = computed(() => ({
+    current: departmentsPage.value,
+    pageSize: 6,
+    showSizeChanger: false,
+    hideOnSinglePage: true,
+}));
+
+const storageTablePagination = {
+    pageSize: 10,
+    showSizeChanger: false,
+    hideOnSinglePage: true,
+};
 
 watch(
     () => props.categories.length,
@@ -335,6 +389,17 @@ function applyCutoffPreset(daysAgo: number): void {
     purgeForm.cutoff_date = daysAgo === 0 ? todayStr : dayjs().subtract(daysAgo, 'day').format('YYYY-MM-DD');
 }
 
+function isCutoffPresetActive(daysAgo: number): boolean {
+    const target = daysAgo === 0 ? todayStr : dayjs().subtract(daysAgo, 'day').format('YYYY-MM-DD');
+    return purgeForm.cutoff_date === target;
+}
+
+const formattedCutoffDate = computed(() => {
+    if (!purgeForm.cutoff_date) return '-';
+    const parsed = dayjs(purgeForm.cutoff_date);
+    return parsed.isValid() ? parsed.format('DD MMM YYYY') : purgeForm.cutoff_date;
+});
+
 async function fetchPurgePreview(): Promise<void> {
     if (!can('settings.manage') || !purgeForm.cutoff_date) {
         previewData.value = null;
@@ -556,24 +621,18 @@ function submitPurgeHistory(): void {
                     <a-col :xs="24" :lg="12">
                         <div class="mb-3 flex items-center justify-between">
                             <div class="text-sm font-semibold">Kategori Barang</div>
-                            <a-button v-if="can('categories.manage')" size="small" type="primary" ghost @click="openAddCategory">
+                            <a-button v-if="can('categories.manage')" size="small" type="primary" @click="openAddCategory">
                                 <template #icon><PlusOutlined /></template>
                                 Tambah
                             </a-button>
                         </div>
                         <a-table
                             :data-source="props.categories"
-                            :pagination="{ current: categoriesPage, pageSize: 6, showSizeChanger: false, hideOnSinglePage: true }"
+                            :pagination="categoriesPagination"
                             row-key="id"
                             size="small"
                             :scroll="{ x: 420 }"
-                            :columns="[
-                                { title: 'No', key: 'no', width: 50, align: 'center' as const },
-                                { title: 'Nama', dataIndex: 'name', key: 'name' },
-                                { title: 'Jenis', dataIndex: 'item_type_label', key: 'item_type_label', width: 120 },
-                                { title: 'Barang', dataIndex: 'items_count', key: 'items_count', width: 70 },
-                                { title: '', key: 'actions', width: 50 },
-                            ]"
+                            :columns="categoryTableColumns"
                             @change="(p: { current?: number }) => { categoriesPage = p.current || 1; }"
                         >
                             <template #bodyCell="{ column, record, index }">
@@ -603,24 +662,18 @@ function submitPurgeHistory(): void {
                     <a-col :xs="24" :lg="12">
                         <div class="mb-3 flex items-center justify-between">
                             <div class="text-sm font-semibold">Satuan Barang</div>
-                            <a-button v-if="can('units.manage')" size="small" type="primary" ghost @click="openAddUnit">
+                            <a-button v-if="can('units.manage')" size="small" type="primary" @click="openAddUnit">
                                 <template #icon><PlusOutlined /></template>
                                 Tambah
                             </a-button>
                         </div>
                         <a-table
                             :data-source="props.units"
-                            :pagination="{ current: unitsPage, pageSize: 6, showSizeChanger: false, hideOnSinglePage: true }"
+                            :pagination="unitsPagination"
                             row-key="id"
                             size="small"
                             :scroll="{ x: 420 }"
-                            :columns="[
-                                { title: 'No', key: 'no', width: 50, align: 'center' as const },
-                                { title: 'Kode', dataIndex: 'code', key: 'code', width: 85 },
-                                { title: 'Nama', dataIndex: 'name', key: 'name' },
-                                { title: 'Barang', dataIndex: 'items_count', key: 'items_count', width: 70 },
-                                { title: '', key: 'actions', width: 50 },
-                            ]"
+                            :columns="unitTableColumns"
                             @change="(p: { current?: number }) => { unitsPage = p.current || 1; }"
                         >
                             <template #bodyCell="{ column, record, index }">
@@ -663,7 +716,6 @@ function submitPurgeHistory(): void {
                             v-if="can('settings.manage')"
                             size="small"
                             type="primary"
-                            ghost
                             @click="openAddDepartment"
                         >
                             <template #icon><PlusOutlined /></template>
@@ -673,16 +725,11 @@ function submitPurgeHistory(): void {
 
                     <a-table
                         :data-source="props.departments"
-                        :pagination="{ current: departmentsPage, pageSize: 6, showSizeChanger: false, hideOnSinglePage: true }"
+                        :pagination="departmentsPagination"
                         row-key="id"
                         size="small"
                         :scroll="{ x: 420 }"
-                        :columns="[
-                            { title: 'No', key: 'no', width: 50, align: 'center' as const },
-                            { title: 'Nama Bagian / Departemen', dataIndex: 'name', key: 'name' },
-                            { title: 'Kunjungan', dataIndex: 'visits_count', key: 'visits_count', width: 95, align: 'center' as const },
-                            { title: 'Aksi', key: 'actions', width: 90, align: 'center' as const },
-                        ]"
+                        :columns="departmentTableColumns"
                         @change="(p: { current?: number }) => { departmentsPage = p.current || 1; }"
                     >
                         <template #bodyCell="{ column, record, index }">
@@ -767,7 +814,7 @@ function submitPurgeHistory(): void {
                         <a-table
                             :columns="storageTableColumns"
                             :data-source="props.storageOverview.tables"
-                            :pagination="{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }"
+                            :pagination="storageTablePagination"
                             row-key="key"
                             :size="isMobile ? 'small' : 'middle'"
                             :scroll="{ x: 480 }"
@@ -846,110 +893,305 @@ function submitPurgeHistory(): void {
                     <!-- Section 3: Arsip & Bersihkan Riwayat Lama -->
                     <div
                         v-if="can('settings.manage')"
-                        class="rounded-xl border border-amber-200 bg-amber-50/40 p-4 dark:border-amber-900/60 dark:bg-amber-950/10"
+                        class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900/40"
                     >
-                        <div class="mb-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                            Arsip & Bersihkan Riwayat Lama
+                        <!-- Header -->
+                        <div class="flex flex-col gap-3 border-b border-slate-200/80 bg-slate-50/80 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5 dark:border-slate-700/80 dark:bg-slate-800/40">
+                            <div class="flex items-start gap-3">
+                                <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-base text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+                                    <HistoryOutlined />
+                                </div>
+                                <div>
+                                    <div class="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                        Arsip &amp; Bersihkan Riwayat Lama
+                                    </div>
+                                    <div class="text-xs text-slate-500 dark:text-slate-400">
+                                        Hapus riwayat transaksi dan log lama untuk menjaga ukuran database tetap ringan.
+                                    </div>
+                                </div>
+                            </div>
+                            <a-tag color="green" class="m-0 w-fit shrink-0">
+                                <template #icon><SafetyCertificateOutlined /></template>
+                                Stok &amp; Master Aman
+                            </a-tag>
                         </div>
 
-                        <a-alert
-                            type="info"
-                            show-icon
-                            class="mb-4"
-                            message="Saldo stok aktif dan master data selalu terlindungi"
-                            description="Fitur ini hanya menghapus riwayat transaksi dan log lama hingga tanggal batas yang dipilih. Master Barang, Kategori, Satuan, Akun, Saldo Stok Aktif, batch yang masih bersisa, serta daftar & isi Kotak P3K TIDAK ikut dihapus atau berubah."
-                        />
-
-                        <!-- Step 1: Backup -->
-                        <div class="mb-4 rounded-lg border border-slate-200 bg-white p-3.5 dark:border-slate-700 dark:bg-slate-900/60">
-                            <div class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                                Langkah 1 — Backup Laporan (PDF / Excel / CSV)
-                            </div>
-                            <div class="flex flex-wrap gap-2">
-                                <ExportMenuButton report-type="patient_visits" label="Kunjungan Pasien" size="small" />
-                                <ExportMenuButton report-type="goods_receipts" label="Ambil Stok" size="small" />
-                                <ExportMenuButton report-type="goods_issues" label="Pemakaian Obat" size="small" />
-                                <ExportMenuButton report-type="movements" label="Mutasi Stok" size="small" />
-                                <ExportMenuButton report-type="stocks" label="Stok Obat & Alkes" size="small" />
-                                <ExportMenuButton report-type="clinic_supplies_stock" label="Stok Barang Klinik" size="small" />
-                                <ExportMenuButton report-type="clinic_supplies_history" label="Riwayat Barang Klinik" size="small" />
-                                <ExportMenuButton report-type="first_aid_kits" label="Kotak P3K" size="small" />
-                            </div>
-                        </div>
-
-                        <!-- Step 2: Cutoff & Purge -->
-                        <div class="rounded-lg border border-slate-200 bg-white p-3.5 dark:border-slate-700 dark:bg-slate-900/60">
-                            <div class="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                                Langkah 2 — Pilih Batas Tanggal & Bersihkan
+                        <div class="space-y-5 p-4 sm:p-5">
+                            <!-- Protection Callout -->
+                            <div class="flex items-start gap-3 rounded-xl border border-sky-200/80 bg-sky-50/60 px-4 py-3 dark:border-sky-900/60 dark:bg-sky-950/25">
+                                <SafetyCertificateOutlined class="mt-0.5 shrink-0 text-base text-sky-600 dark:text-sky-400" />
+                                <div class="min-w-0 flex-1 text-xs leading-relaxed text-sky-900/90 dark:text-sky-100/90">
+                                    <div class="font-semibold text-sky-950 dark:text-sky-100">
+                                        Stok aktif dan master data selalu terlindungi
+                                    </div>
+                                    <p class="mt-0.5 mb-2 text-sky-800/90 dark:text-sky-200/80">
+                                        Fitur ini hanya menghapus riwayat transaksi dan log lama hingga tanggal batas yang dipilih. Data inti berikut
+                                        <strong>TIDAK</strong> ikut dihapus atau berubah:
+                                    </p>
+                                    <div class="flex flex-wrap gap-1.5">
+                                        <span
+                                            v-for="item in ['Master Barang', 'Kategori & Satuan', 'Akun', 'Stok Aktif', 'Batch Tersisa', 'Daftar & Isi Kotak P3K']"
+                                            :key="item"
+                                            class="inline-flex items-center gap-1 rounded-md border border-sky-200/80 bg-white/80 px-2 py-0.5 text-[11px] font-medium text-sky-800 dark:border-sky-800/60 dark:bg-slate-900/60 dark:text-sky-200"
+                                        >
+                                            <CheckCircleOutlined class="text-[10px] text-emerald-600 dark:text-emerald-400" />
+                                            {{ item }}
+                                        </span>
+                                    </div>
+                                </div>
                             </div>
 
-                            <div class="mb-3 flex flex-wrap items-center gap-2">
-                                <a-input
-                                    v-model:value="purgeForm.cutoff_date"
-                                    type="date"
-                                    :max="todayStr"
-                                    class="w-full sm:w-44"
-                                />
-                                <a-button size="small" @click="applyCutoffPreset(30)">&gt; 30 Hari (Disarankan)</a-button>
-                                <a-button size="small" @click="applyCutoffPreset(90)">&gt; 90 Hari</a-button>
-                                <a-button size="small" @click="applyCutoffPreset(0)">s/d Hari Ini</a-button>
-                            </div>
-                            <div v-if="purgeErrors.cutoff_date" class="mb-2 text-xs text-rose-600">
-                                {{ purgeErrors.cutoff_date }}
+                            <!-- Step 1: Backup -->
+                            <div class="rounded-xl border border-slate-200/90 bg-slate-50/40 p-4 dark:border-slate-700/80 dark:bg-slate-800/25">
+                                <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                    <div class="flex items-center gap-2.5">
+                                        <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white dark:bg-blue-500">
+                                            1
+                                        </span>
+                                        <div>
+                                            <div class="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                                Backup Laporan
+                                            </div>
+                                            <div class="text-xs text-slate-500 dark:text-slate-400">
+                                                Unduh arsip laporan (PDF / Excel / CSV) sebelum membersihkan riwayat.
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                                    <ExportMenuButton
+                                        report-type="patient_visits"
+                                        label="Kunjungan Pasien"
+                                        block
+                                        button-class="!flex !items-center !justify-start !text-left !rounded-lg !h-9"
+                                    />
+                                    <ExportMenuButton
+                                        report-type="goods_receipts"
+                                        label="Ambil Stok"
+                                        block
+                                        button-class="!flex !items-center !justify-start !text-left !rounded-lg !h-9"
+                                    />
+                                    <ExportMenuButton
+                                        report-type="goods_issues"
+                                        label="Pemakaian Obat"
+                                        block
+                                        button-class="!flex !items-center !justify-start !text-left !rounded-lg !h-9"
+                                    />
+                                    <ExportMenuButton
+                                        report-type="movements"
+                                        label="Mutasi Stok"
+                                        block
+                                        button-class="!flex !items-center !justify-start !text-left !rounded-lg !h-9"
+                                    />
+                                    <ExportMenuButton
+                                        report-type="stocks"
+                                        label="Stok Obat & Alkes"
+                                        block
+                                        button-class="!flex !items-center !justify-start !text-left !rounded-lg !h-9"
+                                    />
+                                    <ExportMenuButton
+                                        report-type="clinic_supplies_stock"
+                                        label="Stok Barang Klinik"
+                                        block
+                                        button-class="!flex !items-center !justify-start !text-left !rounded-lg !h-9"
+                                    />
+                                    <ExportMenuButton
+                                        report-type="clinic_supplies_history"
+                                        label="Riwayat Barang Klinik"
+                                        block
+                                        button-class="!flex !items-center !justify-start !text-left !rounded-lg !h-9"
+                                    />
+                                    <ExportMenuButton
+                                        report-type="first_aid_kits"
+                                        label="Kotak P3K"
+                                        block
+                                        button-class="!flex !items-center !justify-start !text-left !rounded-lg !h-9"
+                                    />
+                                </div>
                             </div>
 
-                            <div class="mb-3 flex flex-col gap-2 sm:flex-row sm:gap-5">
-                                <a-checkbox v-model:checked="purgeForm.include_transactions">
-                                    Riwayat Transaksi &amp; Mutasi
-                                </a-checkbox>
-                                <a-checkbox v-model:checked="purgeForm.include_logs">
-                                    Log Aktivitas &amp; Ekspor
-                                </a-checkbox>
-                            </div>
-                            <div v-if="purgeErrors.include_transactions" class="mb-2 text-xs text-rose-600">
-                                {{ purgeErrors.include_transactions }}
-                            </div>
-
-                            <!-- Live Preview -->
-                            <div class="mb-4 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
-                                <div class="mb-1.5 flex items-center justify-between gap-2 text-xs">
-                                    <span class="font-medium text-slate-700 dark:text-slate-200">
-                                        Pratinjau data yang akan dihapus (s/d {{ purgeForm.cutoff_date }}):
+                            <!-- Step 2: Cutoff & Purge -->
+                            <div class="rounded-xl border border-slate-200/90 bg-slate-50/40 p-4 dark:border-slate-700/80 dark:bg-slate-800/25">
+                                <div class="mb-4 flex items-center gap-2.5">
+                                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-800 text-xs font-bold text-white dark:bg-slate-200 dark:text-slate-900">
+                                        2
                                     </span>
-                                    <span class="font-semibold text-slate-900 dark:text-slate-100">
-                                        <a-spin v-if="previewLoading" size="small" />
-                                        <template v-else>{{ (previewData?.total_rows ?? 0).toLocaleString('id-ID') }} baris</template>
-                                    </span>
+                                    <div>
+                                        <div class="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                            Pilih Batas Tanggal &amp; Bersihkan
+                                        </div>
+                                        <div class="text-xs text-slate-500 dark:text-slate-400">
+                                            Tentukan batas tanggal dan jenis riwayat yang ingin dipangkas.
+                                        </div>
+                                    </div>
                                 </div>
-                                <div v-if="previewItems.length > 0" class="flex flex-wrap gap-1.5">
-                                    <a-tag v-for="item in previewItems" :key="item.label" color="warning" class="m-0 text-xs">
-                                        {{ item.label }}: {{ item.count.toLocaleString('id-ID') }}
-                                    </a-tag>
+
+                                <!-- Cutoff Date + Quick Presets -->
+                                <div class="mb-4 rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-700 dark:bg-slate-900/60">
+                                    <div class="mb-2 flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+                                        <CalendarOutlined class="text-slate-400" />
+                                        <span>Hapus riwayat hingga tanggal (inklusif)</span>
+                                    </div>
+                                    <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                                        <a-input
+                                            v-model:value="purgeForm.cutoff_date"
+                                            type="date"
+                                            :max="todayStr"
+                                            class="w-full sm:w-44"
+                                        />
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <a-button
+                                                size="small"
+                                                :type="isCutoffPresetActive(30) ? 'primary' : 'default'"
+                                                :ghost="isCutoffPresetActive(30)"
+                                                @click="applyCutoffPreset(30)"
+                                            >
+                                                &gt; 30 Hari (Disarankan)
+                                            </a-button>
+                                            <a-button
+                                                size="small"
+                                                :type="isCutoffPresetActive(90) ? 'primary' : 'default'"
+                                                :ghost="isCutoffPresetActive(90)"
+                                                @click="applyCutoffPreset(90)"
+                                            >
+                                                &gt; 90 Hari
+                                            </a-button>
+                                            <a-button
+                                                size="small"
+                                                :type="isCutoffPresetActive(0) ? 'primary' : 'default'"
+                                                :ghost="isCutoffPresetActive(0)"
+                                                @click="applyCutoffPreset(0)"
+                                            >
+                                                s/d Hari Ini
+                                            </a-button>
+                                        </div>
+                                    </div>
+                                    <div v-if="purgeErrors.cutoff_date" class="mt-2 text-xs text-rose-600">
+                                        {{ purgeErrors.cutoff_date }}
+                                    </div>
                                 </div>
-                                <div v-else-if="!previewLoading" class="text-xs text-slate-500 dark:text-slate-400">
-                                    Tidak ada baris riwayat lama pada rentang tanggal ini.
+
+                                <!-- Scope Selection Cards -->
+                                <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                    <label
+                                        class="flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-colors"
+                                        :class="
+                                            purgeForm.include_transactions
+                                                ? 'border-blue-300 bg-blue-50/50 dark:border-blue-700/80 dark:bg-blue-950/25'
+                                                : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900/60 dark:hover:border-slate-600'
+                                        "
+                                    >
+                                        <a-checkbox v-model:checked="purgeForm.include_transactions" class="mt-0.5" />
+                                        <div class="min-w-0 flex-1">
+                                            <div class="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                                Riwayat Transaksi &amp; Mutasi
+                                            </div>
+                                            <div class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                                Kunjungan pasien, ambil stok, pemakaian klinik, cek/isi P3K, mutasi, &amp; batch habis.
+                                            </div>
+                                        </div>
+                                    </label>
+
+                                    <label
+                                        class="flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-colors"
+                                        :class="
+                                            purgeForm.include_logs
+                                                ? 'border-blue-300 bg-blue-50/50 dark:border-blue-700/80 dark:bg-blue-950/25'
+                                                : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900/60 dark:hover:border-slate-600'
+                                        "
+                                    >
+                                        <a-checkbox v-model:checked="purgeForm.include_logs" class="mt-0.5" />
+                                        <div class="min-w-0 flex-1">
+                                            <div class="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                                Log Aktivitas &amp; Ekspor
+                                            </div>
+                                            <div class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                                Catatan audit aktivitas pengguna dan riwayat unduh laporan ekspor.
+                                            </div>
+                                        </div>
+                                    </label>
+                                </div>
+                                <div v-if="purgeErrors.include_transactions" class="-mt-2 mb-3 text-xs text-rose-600">
+                                    {{ purgeErrors.include_transactions }}
+                                </div>
+
+                                <!-- Live Preview -->
+                                <div class="mb-4 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900/60">
+                                    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                                            <span class="font-semibold text-slate-700 dark:text-slate-200">
+                                                Pratinjau Data yang Akan Dihapus
+                                            </span>
+                                            <span class="rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                                s/d {{ formattedCutoffDate }}
+                                            </span>
+                                        </div>
+                                        <a-tag
+                                            :color="(previewData?.total_rows ?? 0) > 0 ? 'orange' : 'default'"
+                                            class="m-0 tabular-nums"
+                                        >
+                                            <a-spin v-if="previewLoading" size="small" />
+                                            <template v-else>{{ (previewData?.total_rows ?? 0).toLocaleString('id-ID') }} baris</template>
+                                        </a-tag>
+                                    </div>
+
+                                    <div v-if="previewItems.length > 0" class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                                        <div
+                                            v-for="item in previewItems"
+                                            :key="item.label"
+                                            class="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-2 dark:border-slate-700/70 dark:bg-slate-800/50"
+                                        >
+                                            <span class="truncate text-xs text-slate-600 dark:text-slate-300">
+                                                {{ item.label }}
+                                            </span>
+                                            <span class="shrink-0 text-xs font-bold tabular-nums text-amber-700 dark:text-amber-300">
+                                                {{ item.count.toLocaleString('id-ID') }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div
+                                        v-else-if="!previewLoading"
+                                        class="flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2.5 text-xs text-slate-500 dark:bg-slate-800/40 dark:text-slate-400"
+                                    >
+                                        <CheckCircleOutlined class="text-emerald-500" />
+                                        <span>Tidak ada baris riwayat lama pada rentang tanggal ini.</span>
+                                    </div>
+                                </div>
+
+                                <!-- Confirmation & Action Footer -->
+                                <div
+                                    class="flex flex-col gap-3 rounded-xl border p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                                    :class="
+                                        (previewData?.total_rows ?? 0) > 0
+                                            ? 'border-rose-200/80 bg-rose-50/50 dark:border-rose-900/50 dark:bg-rose-950/15'
+                                            : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900/60'
+                                    "
+                                >
+                                    <div>
+                                        <a-checkbox v-model:checked="purgeForm.backup_confirmed">
+                                            <span class="text-xs font-medium text-slate-700 sm:text-sm dark:text-slate-200">
+                                                Saya sudah mengunduh backup laporan (PDF/Excel) yang diperlukan
+                                            </span>
+                                        </a-checkbox>
+                                        <div v-if="purgeErrors.backup_confirmed" class="mt-1 text-xs text-rose-600">
+                                            {{ purgeErrors.backup_confirmed }}
+                                        </div>
+                                    </div>
+
+                                    <a-button
+                                        danger
+                                        type="primary"
+                                        class="w-full shrink-0 sm:w-auto"
+                                        :disabled="!purgeForm.backup_confirmed || (previewData?.total_rows ?? 0) === 0"
+                                        :loading="purgingHistory"
+                                        @click="openPurgeConfirm"
+                                    >
+                                        <template #icon><DeleteOutlined /></template>
+                                        Bersihkan Riwayat
+                                    </a-button>
                                 </div>
                             </div>
-
-                            <div class="mb-3">
-                                <a-checkbox v-model:checked="purgeForm.backup_confirmed">
-                                    Saya sudah mengunduh backup laporan (PDF/Excel) yang diperlukan
-                                </a-checkbox>
-                                <div v-if="purgeErrors.backup_confirmed" class="mt-1 text-xs text-rose-600">
-                                    {{ purgeErrors.backup_confirmed }}
-                                </div>
-                            </div>
-
-                            <a-button
-                                danger
-                                type="primary"
-                                :disabled="!purgeForm.backup_confirmed || (previewData?.total_rows ?? 0) === 0"
-                                :loading="purgingHistory"
-                                @click="openPurgeConfirm"
-                            >
-                                <template #icon><DeleteOutlined /></template>
-                                Bersihkan Riwayat
-                            </a-button>
                         </div>
                     </div>
                 </div>
@@ -962,6 +1204,7 @@ function submitPurgeHistory(): void {
         v-model:open="confirmPurgeModalOpen"
         title="Konfirmasi Pembersihan Riwayat"
         :width="modalWidth(460)"
+        centered
         ok-text="Ya, Bersihkan Permanen"
         cancel-text="Batal"
         :ok-button-props="{ danger: true, disabled: !purgeForm.current_password.trim() }"
@@ -982,7 +1225,7 @@ function submitPurgeHistory(): void {
                 </a-tag>
             </div>
             <p class="m-0 text-xs text-slate-500 dark:text-slate-400">
-                Master barang, saldo stok aktif, batch yang masih bersisa, dan isi Kotak P3K akan tetap utuh dan tidak berubah.
+                Master barang, Stok aktif, batch yang masih bersisa, dan isi Kotak P3K akan tetap utuh dan tidak berubah.
             </p>
             <a-form layout="vertical" class="mt-2">
                 <a-form-item
@@ -1008,6 +1251,7 @@ function submitPurgeHistory(): void {
         v-model:open="catModalOpen"
         title="Tambah Kategori"
         :width="modalWidth(480)"
+        centered
         ok-text="Simpan"
         cancel-text="Batal"
         :confirm-loading="catSaving"
@@ -1041,6 +1285,7 @@ function submitPurgeHistory(): void {
         v-model:open="unitModalOpen"
         title="Tambah Satuan"
         :width="modalWidth(480)"
+        centered
         ok-text="Simpan"
         cancel-text="Batal"
         :confirm-loading="unitSaving"
@@ -1074,6 +1319,7 @@ function submitPurgeHistory(): void {
         v-model:open="deptModalOpen"
         :title="editingDept ? 'Edit Bagian / Departemen' : 'Tambah Bagian / Departemen'"
         :width="modalWidth(460)"
+        centered
         ok-text="Simpan"
         cancel-text="Batal"
         :confirm-loading="deptSaving"

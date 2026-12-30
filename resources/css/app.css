@@ -695,6 +695,12 @@ span.ant-tag.ant-tag-pink {
     background-color: rgba(255, 255, 255, 0.16);
 }
 
+/* Smooth GPU-composited modal transitions */
+.ant-modal-wrap .ant-modal {
+    transform-origin: center center !important;
+    will-change: transform, opacity;
+}
+
 /* Global responsive safety net */
 .ant-drawer-content-wrapper {
     max-width: 100vw !important;

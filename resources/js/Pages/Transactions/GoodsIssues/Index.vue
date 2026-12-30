@@ -652,7 +652,7 @@ const handleTableChange: TableProps['onChange'] = (pagination, _filters, sorter)
                     ok-type="danger"
                     @confirm="deleteSelected"
                 >
-                    <a-button danger :loading="deleting">
+                    <a-button type="primary" danger :loading="deleting">
                         <template #icon><DeleteOutlined /></template>
                         Hapus
                     </a-button>

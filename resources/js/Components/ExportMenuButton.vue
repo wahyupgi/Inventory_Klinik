@@ -18,12 +18,16 @@ const props = withDefaults(
         label?: string;
         size?: 'small' | 'middle' | 'large';
         allowPeriodFilter?: boolean;
+        block?: boolean;
+        buttonClass?: string;
     }>(),
     {
         params: () => ({}),
         label: 'Ekspor',
         size: 'middle',
         allowPeriodFilter: true,
+        block: false,
+        buttonClass: '',
     }
 );
 
@@ -166,7 +170,7 @@ function triggerDownload(format: 'pdf' | 'xlsx' | 'csv'): void {
 
 <template>
     <template v-if="can('reports.export')">
-        <a-button :size="size" @click="openModal">
+        <a-button :size="size" :block="block" :class="buttonClass" @click="openModal">
             <template #icon><DownloadOutlined /></template>
             {{ label }}
         </a-button>

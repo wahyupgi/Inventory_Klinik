@@ -1482,7 +1482,7 @@ function confirmForceDeleteItem(): void {
                     ok-type="danger"
                     @confirm="deleteSelectedReceipt"
                 >
-                    <a-button danger :loading="deletingReceipt">
+                    <a-button type="primary" danger :loading="deletingReceipt">
                         <template #icon><DeleteOutlined /></template>
                         Hapus
                     </a-button>
@@ -1718,7 +1718,7 @@ function confirmForceDeleteItem(): void {
                     ok-type="danger"
                     @confirm="deleteSelectedIssue"
                 >
-                    <a-button danger :loading="deletingIssue">
+                    <a-button type="primary" danger :loading="deletingIssue">
                         <template #icon><DeleteOutlined /></template>
                         Hapus
                     </a-button>
@@ -1922,7 +1922,7 @@ function confirmForceDeleteItem(): void {
                         ok-type="danger"
                         @confirm="deleteItem(selectedItem)"
                     >
-                        <a-button danger :loading="deletingItem">
+                        <a-button type="primary" danger :loading="deletingItem">
                             <template #icon><DeleteOutlined /></template>
                             Hapus
                         </a-button>
@@ -1930,6 +1930,7 @@ function confirmForceDeleteItem(): void {
                 </template>
                 <a-button
                     v-else-if="selectedItem.has_history && can('items.force_delete')"
+                    type="primary"
                     danger
                     :loading="deletingItem"
                     @click="openForceDeleteItem(selectedItem)"
@@ -1961,7 +1962,7 @@ function confirmForceDeleteItem(): void {
         @ok="confirmForceDeleteItem"
     >
         <p v-if="forceDeleteTarget" class="mb-0 text-sm text-slate-600 dark:text-slate-300">
-            Barang <strong>{{ forceDeleteTarget.name }}</strong> sudah memiliki riwayat transaksi. Menghapus permanen akan ikut menghapus seluruh saldo stok dan riwayat terkait. Lanjutkan?
+            Barang <strong>{{ forceDeleteTarget.name }}</strong> sudah memiliki riwayat transaksi. Menghapus permanen akan ikut menghapus seluruh Stok dan riwayat terkait. Lanjutkan?
         </p>
     </a-modal>
 </template>

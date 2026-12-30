@@ -1041,12 +1041,12 @@ function confirmForceDeleteKit(): void {
                         ok-type="danger"
                         @confirm="deleteFromDetail"
                     >
-                        <a-button danger>
+                        <a-button type="primary" danger>
                             <template #icon><DeleteOutlined /></template>
                             Hapus
                         </a-button>
                     </a-popconfirm>
-                    <a-button v-else danger @click="openForceDeleteKit(detailKit)">
+                    <a-button v-else type="primary" danger @click="openForceDeleteKit(detailKit)">
                         <template #icon><DeleteOutlined /></template>
                         Hapus
                     </a-button>
@@ -1087,7 +1087,7 @@ function confirmForceDeleteKit(): void {
             :description="`Menghapus &quot;${forceDeleteKitTarget?.name ?? ''}&quot; akan menghapus kotak P3K, daftar isi standar, riwayat cek rutin, dan riwayat isi ulang kotak tersebut.`"
         />
         <p class="m-0 text-xs text-slate-600 dark:text-slate-300">
-            Saldo stok obat/barang di gudang klinik <strong>tetap aman</strong> dan tidak ikut terhapus.
+            Stok obat/barang di gudang klinik <strong>tetap aman</strong> dan tidak ikut terhapus.
         </p>
     </a-modal>
 </template>

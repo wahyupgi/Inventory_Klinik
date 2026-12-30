@@ -919,7 +919,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                         ok-type="danger"
                         @confirm="deleteItem(selectedItem)"
                     >
-                        <a-button danger :loading="deletingItem">
+                        <a-button type="primary" danger :loading="deletingItem">
                             <template #icon><DeleteOutlined /></template>
                             Hapus
                         </a-button>
@@ -927,6 +927,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
                 </template>
                 <a-button
                     v-else-if="selectedItem.has_history && can('items.force_delete')"
+                    type="primary"
                     danger
                     @click="openForceDeleteItem(selectedItem)"
                 >
@@ -966,7 +967,7 @@ function disposeExpiredBatch(row: SimpleExpiryAlertRow): void {
             show-icon
             class="mt-3 mb-3"
             message="Tindakan ini tidak dapat dibatalkan!"
-            :description="`Menghapus &quot;${forceDeleteTarget?.name ?? ''}&quot; akan ikut menghapus seluruh data terkait secara permanen: daftar isi &amp; cek rutin Kotak P3K, saldo stok &amp; batch, mutasi stok, serta baris obat ini pada transaksi lama.`"
+            :description="`Menghapus &quot;${forceDeleteTarget?.name ?? ''}&quot; akan ikut menghapus seluruh data terkait secara permanen: daftar isi &amp; cek rutin Kotak P3K, Stok &amp; batch, mutasi stok, serta baris obat ini pada transaksi lama.`"
         />
         <p class="m-0 text-xs text-slate-600 dark:text-slate-300">
             Data yang sudah dihapus tidak dapat dikembalikan. Pastikan Anda benar-benar ingin menghapus barang ini.

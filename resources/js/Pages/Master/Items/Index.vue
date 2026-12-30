@@ -816,7 +816,7 @@ function isLowStock(record: ItemRecord): boolean {
                 show-icon
                 class="mt-3 mb-3"
                 message="Tindakan ini tidak dapat dibatalkan!"
-                :description="`Menghapus &quot;${forceDeleteTarget?.name ?? ''}&quot; akan ikut menghapus seluruh data terkait secara permanen: daftar isi &amp; cek rutin Kotak P3K, saldo stok &amp; batch, mutasi stok, serta baris obat ini pada transaksi lama.`"
+                :description="`Menghapus &quot;${forceDeleteTarget?.name ?? ''}&quot; akan ikut menghapus seluruh data terkait secara permanen: daftar isi &amp; cek rutin Kotak P3K, Stok &amp; batch, mutasi stok, serta baris obat ini pada transaksi lama.`"
             />
             <p class="m-0 text-xs text-slate-600 dark:text-slate-300">
                 Jika Anda tetap ingin menyimpan riwayat transaksi dan laporan lama, sebaiknya batal dan <strong>Nonaktifkan</strong> barang saja.
